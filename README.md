@@ -47,8 +47,9 @@ URL. O modelo padrão é `gemini-3.5-flash-lite`; configurações antigas com o 
 
 Na seção **Análise Técnica por IA** (logo abaixo de Conteúdo na sidebar), o card
 "Análises técnicas por IA" reúne as abas Vídeos/Shorts/Comentários. Cada vídeo mostra os
-dados brutos do YouTube (visualizações, curtidas, comentários, duração e ID) ao lado da
-opção **Analisar com Gemini** — o Gemini continua sob demanda e inalterado: o texto
+dados brutos do YouTube (visualizações, views/hora, engajamento, curtidas, comentários,
+duração e ID) ao lado da opção **Analisar com Gemini** — o Gemini continua sob demanda e
+inalterado: o texto
 aparece em um acordeão com resumo, desempenho, pontos fortes, riscos e próximos passos.
 Erros são exibidos no próprio acordeão, com opção de tentar novamente. Falhas transitórias
 (503, 429 e rede) são retentadas com backoff; se o 503 persistir, escolha um modelo

@@ -11,14 +11,15 @@
 /* =====================================================================
    TOKENS DE MARCA — edite aqui para trocar a identidade do GENFY
    ===================================================================== */
-@theme {
-  --color-genfy-primary:        #4f46e5;   /* indigo-600 */
-  --color-genfy-primary-hover:  #4338ca;   /* indigo-700 */
-  --color-genfy-primary-soft:   #eef2ff;
-  --color-genfy-danger:         #dc2626;
-  --color-genfy-danger-hover:   #b91c1c;
-  --color-genfy-success:        #16a34a;
-  --color-genfy-warning:        #d97706;
+@theme static {
+  --font-sans: 'Inter', 'Inter Tight', 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-genfy-primary: #6366f1;
+  --color-genfy-primary-hover: #818cf8;
+  --color-genfy-primary-soft: #eef2ff;
+  --color-genfy-danger: #f87171;
+  --color-genfy-danger-hover: #dc2626;
+  --color-genfy-success: #10b981;
+  --color-genfy-warning: #f59e0b;
 }
 
 /* =====================================================================
@@ -36,7 +37,7 @@
 
   /* Foco visível consistente em todo o app */
   :focus-visible {
-    outline: 2px solid var(--color-genfy-primary);
+    outline: 2px solid var(--genfy-primary);
     outline-offset: 2px;
   }
 

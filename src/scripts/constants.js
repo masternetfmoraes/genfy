@@ -1,7 +1,6 @@
 export const CACHE_KEY = 'genfy_channel_cache';
 export const PREFS_KEY = 'genfy_prefs';
 export const SCHEDULER_KEY = 'genfy_scheduler_cache';
-export const CHECKLIST_KEY = 'genfy_checklist_cache';
 export const PUBLICATIONS_KEY = 'genfy_publications_cache';
 export const QUOTA_KEY = 'genfy_youtube_quota';
 export const METADATA_CACHE_KEY = 'genfy_youtube_metadata_cache';
@@ -39,24 +38,6 @@ export const MIN_FOR_TOPICS = 3;
 export const MIN_FOR_TREND = 4;
 export const MIN_FOR_CONSISTENCY = 3;
 export const TOPIC_MIN_OCCURRENCES = 2;
-
-export const DEFAULT_CHECKLIST = {
-  seoTitle: false,
-  thumbnail: false,
-  description: false,
-  tags: false,
-  endScreen: false,
-  cards: false
-};
-
-export const CHECKLIST_ITEMS = [
-  { key: 'seoTitle', label: 'Título otimizado para SEO (palavra-chave no início)' },
-  { key: 'thumbnail', label: 'Thumbnail de alta qualidade e legível em mobile' },
-  { key: 'description', label: 'Descrição com resumo, links e timestamps' },
-  { key: 'tags', label: 'Tags relevantes preenchidas' },
-  { key: 'endScreen', label: 'Tela final (End Screen) configurada' },
-  { key: 'cards', label: 'Cards (informações) adicionados em pontos estratégicos' }
-];
 
 export const SCHEDULER_STATUS_LABELS = {
   ideia: '💡 Ideia',

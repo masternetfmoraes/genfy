@@ -3,9 +3,7 @@ import { normalizeCommentsSort } from '../../core/comments.js';
 import {
   PREFS_KEY,
   SCHEDULER_KEY,
-  CHECKLIST_KEY,
   PUBLICATIONS_KEY,
-  DEFAULT_CHECKLIST,
   DEFAULT_REGION_CODE,
   DEFAULT_TRENDING_MODE,
   FALLBACK_CATEGORIES,
@@ -45,7 +43,6 @@ export const state = {
   trendingPrefs: { mode: DEFAULT_TRENDING_MODE, regionCode: DEFAULT_REGION_CODE, categoryId: '', query: '' },
   trending: { key: '', status: 'idle', result: null, categories: FALLBACK_CATEGORIES, error: '' },
   publications: [],
-  checklist: { ...DEFAULT_CHECKLIST },
   gemini: { apiKey: '', model: 'gemini-2.5-flash', models: [] },
   videoGemini: {},
   channelGemini: { open: false, status: 'idle', text: '', error: '', model: '', analyzedAt: '' },
@@ -69,10 +66,6 @@ export function savePrefs() {
 
 export function savePublications() {
   return storageSet(PUBLICATIONS_KEY, state.publications);
-}
-
-export function saveChecklist() {
-  return storageSet(CHECKLIST_KEY, state.checklist);
 }
 
 export async function loadPersistedState() {
@@ -100,17 +93,6 @@ export async function loadPersistedState() {
 
   const publicationData = await storageGet(PUBLICATIONS_KEY, []);
   state.publications = Array.isArray(publicationData) ? publicationData : [];
-
-  const checklistData = await storageGet(CHECKLIST_KEY, {});
-  state.checklist = checklistData && typeof checklistData === 'object'
-    ? { ...DEFAULT_CHECKLIST, ...checklistData }
-    : { ...DEFAULT_CHECKLIST };
-}
-
-export function resetChecklist() {
-  Object.keys(state.checklist).forEach((key) => {
-    state.checklist[key] = false;
-  });
 }
 
 export function resetSessionState() {

@@ -1,4 +1,5 @@
 import { UI } from '../../../../ui/designSystem.js';
+import { icon } from '../../../../ui/icons.js';
 import { escapeHtml, formatNumber } from '../../../../core/format.js';
 import {
   PUBLICATION_STATUS,
@@ -42,20 +43,26 @@ function renderQuota(quota) {
   const pct = Math.max(0, Math.min(100, (quota.used / quota.limit) * 100));
   const maxUploads = Math.max(1, Math.floor(quota.limit / VIDEO_UPLOAD_COST));
   const tone = quota.remaining < VIDEO_UPLOAD_COST ? 'danger' : quota.used / quota.limit > 0.8 ? 'warning' : 'success';
+  const fillColor = tone === 'danger' ? 'bg-[var(--genfy-danger)]' : tone === 'warning' ? 'bg-[var(--genfy-warning)]' : 'bg-[var(--genfy-success)]';
 
   return `
     <div class="${UI.card} p-4 cursor-default">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p class="text-xs font-semibold text-gray-900 dark:text-white">Cota estimada da YouTube API</p>
-          <p class="text-[11px] ${UI.muted} mt-0.5">${formatNumber(quota.used)} de ${formatNumber(quota.limit)} unidades • restam ~${quota.estimatedUploads} uploads hoje (máx. ~${maxUploads})</p>
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-[var(--genfy-primary-soft)] ${UI.primary} flex items-center justify-center flex-shrink-0">
+            ${icon('compare', 'w-4 h-4')}
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-semibold ${UI.textStrong}">Cota estimada da YouTube API</p>
+            <p class="text-xs ${UI.muted} mt-0.5">${formatNumber(quota.used)} de ${formatNumber(quota.limit)} unidades • restam ~${quota.estimatedUploads} uploads hoje (máx. ~${maxUploads})</p>
+          </div>
         </div>
         <span class="text-xs font-semibold ${UI[tone]}">${Math.round(pct)}% usada</span>
       </div>
       <div class="${UI.progressTrack} mt-3">
-        <div class="h-full ${tone === 'danger' ? 'bg-rose-500' : tone === 'warning' ? 'bg-amber-500' : 'bg-emerald-500'} rounded-full transition-all duration-500" style="width:${pct.toFixed(1)}%"></div>
+        <div class="h-full ${fillColor} rounded-full transition-all duration-500" style="width:${pct.toFixed(1)}%"></div>
       </div>
-      <p class="text-[11px] ${UI.muted} mt-2">Estimativa local por navegador. A cota real é compartilhada pelo projeto do Google Cloud e reinicia à meia-noite no horário do Pacífico.</p>
+      <p class="text-xs ${UI.muted} mt-2">Estimativa local por navegador. A cota real é compartilhada pelo projeto do Google Cloud e reinicia à meia-noite no horário do Pacífico.</p>
     </div>
   `;
 }
@@ -74,40 +81,40 @@ function renderPublication(item, { canPublish, editingId, busy }) {
   ].includes(status);
 
   return `
-    <div class="rounded-xl border ${UI.border} p-4 space-y-3">
+    <div class="rounded-lg border ${UI.border} bg-[var(--genfy-surface)] p-4 space-y-3">
       <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
-          <p class="text-sm font-semibold text-gray-900 dark:text-white truncate">${escapeHtml(item.title || item.videoId)}</p>
-          <p class="text-[11px] ${UI.muted} mt-0.5 font-mono break-all">${escapeHtml(item.videoId || '')}</p>
+        <div class="min-w-0 flex-1">
+          <p class="text-sm font-semibold ${UI.textStrong} truncate">${escapeHtml(item.title || item.videoId)}</p>
+          <p class="text-xs ${UI.muted} mt-0.5 font-mono break-all">${escapeHtml(item.videoId || '')}</p>
         </div>
         <span class="${UI.badgeBase} ${badgeClass(status)} whitespace-nowrap">${escapeHtml(PUBLICATION_STATUS_LABELS[status] || status)}</span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] ${UI.muted}">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${UI.muted}">
         <span>${escapeHtml(PUBLICATION_PRIVACY_LABELS[item.privacyStatus] || item.privacyStatus || '—')}</span>
         <span>${schedule ? `Agendado: ${escapeHtml(formatDateTime(schedule))}` : `Enviado: ${escapeHtml(formatDateTime(item.uploadedAt))}`}</span>
         ${item.hasThumbnail ? '<span>Thumbnail enviada</span>' : ''}
       </div>
 
-      ${item.failureReason ? `<p class="text-[11px] ${UI.danger}">${escapeHtml(item.failureReason)}</p>` : ''}
-      ${item.thumbnailWarning ? `<p class="text-[11px] ${UI.warning}">${escapeHtml(item.thumbnailWarning)}</p>` : ''}
+      ${item.failureReason ? `<p class="text-xs ${UI.danger}">${escapeHtml(item.failureReason)}</p>` : ''}
+      ${item.thumbnailWarning ? `<p class="text-xs ${UI.warning}">${escapeHtml(item.thumbnailWarning)}</p>` : ''}
 
       ${isEditing ? `
-        <div class="rounded-lg border ${UI.border} p-3 flex flex-wrap items-end gap-2">
+        <div class="rounded-lg border ${UI.border} bg-[var(--genfy-elevated)] p-3 flex flex-wrap items-end gap-2">
           <div class="flex-1 min-w-[220px]">
-            <label class="text-[11px] font-medium ${UI.muted} block mb-1">Nova data e hora</label>
-            <input type="datetime-local" data-pub-reschedule-input="${escapeHtml(item.id)}" value="${escapeHtml(toLocalInput(schedule))}" class="${UI.input} w-full" />
+            <label class="${UI.label}">Nova data e hora</label>
+            <input type="datetime-local" data-pub-reschedule-input="${escapeHtml(item.id)}" value="${escapeHtml(toLocalInput(schedule))}" class="${UI.input}" />
           </div>
           <button type="button" data-pub-action="save-reschedule" data-id="${escapeHtml(item.id)}" class="${UI.buttonBase} ${UI.buttonPrimary} text-xs">Salvar</button>
           <button type="button" data-pub-action="cancel-edit" data-id="${escapeHtml(item.id)}" class="${UI.buttonBase} ${UI.buttonGhost} text-xs">Voltar</button>
         </div>
       ` : ''}
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2 pt-1">
         ${item.videoId ? `<a href="https://www.youtube.com/watch?v=${encodeURIComponent(item.videoId)}" target="_blank" rel="noopener noreferrer" class="${UI.buttonBase} ${UI.buttonSecondary} text-xs">Abrir no YouTube ↗</a>` : ''}
         ${canReschedule ? `<button type="button" data-pub-action="reschedule" data-id="${escapeHtml(item.id)}" class="${UI.buttonBase} ${UI.buttonGhost} text-xs">Remarcar</button>` : ''}
-        ${canCancel ? `<button type="button" data-pub-action="cancel" data-id="${escapeHtml(item.id)}" class="${UI.buttonBase} ${UI.buttonGhost} text-xs text-amber-700 dark:text-amber-300">Cancelar agendamento</button>` : ''}
-        ${canDeleteRemote ? `<button type="button" data-pub-action="delete-remote" data-id="${escapeHtml(item.id)}" class="${UI.buttonBase} ${UI.buttonGhost} text-xs text-rose-600 dark:text-rose-400">Excluir do YouTube</button>` : ''}
+        ${canCancel ? `<button type="button" data-pub-action="cancel" data-id="${escapeHtml(item.id)}" class="${UI.buttonBase} ${UI.buttonGhost} text-xs ${UI.warning}">Cancelar agendamento</button>` : ''}
+        ${canDeleteRemote ? `<button type="button" data-pub-action="delete-remote" data-id="${escapeHtml(item.id)}" class="${UI.buttonBase} ${UI.buttonGhost} text-xs ${UI.danger}">Excluir do YouTube</button>` : ''}
         ${canRemoveLocal ? `<button type="button" data-pub-action="remove-local" data-id="${escapeHtml(item.id)}" class="${UI.buttonBase} ${UI.buttonGhost} text-xs">Remover do histórico</button>` : ''}
       </div>
     </div>
@@ -131,9 +138,14 @@ export function renderScheduledVideos({
       ${renderQuota(quota)}
       <div class="${UI.card} p-5 cursor-default">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Publicações no YouTube</h4>
-            <p class="text-xs ${UI.muted} mt-1">Acompanhe envios, agendamentos e o status real retornado pela API.</p>
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-9 h-9 rounded-lg bg-[var(--genfy-primary-soft)] ${UI.primary} flex items-center justify-center flex-shrink-0">
+              ${icon('calendar', 'w-4 h-4')}
+            </div>
+            <div class="min-w-0">
+              <h4 class="text-base font-semibold tracking-tight ${UI.textStrong}">Publicações no YouTube</h4>
+              <p class="text-sm ${UI.muted} mt-1">Acompanhe envios, agendamentos e o status real retornado pela API.</p>
+            </div>
           </div>
           <div class="flex items-center gap-2">
             ${!canPublish ? `
@@ -148,10 +160,10 @@ export function renderScheduledVideos({
           </div>
         </div>
 
-        <div id="pub-list-error" class="mb-3 ${listError ? '' : 'hidden'} rounded-lg border border-rose-200 bg-rose-50 dark:bg-rose-900/20 dark:border-rose-800 p-2.5 text-xs text-rose-700 dark:text-rose-300 whitespace-pre-line">${escapeHtml(listError || '')}</div>
+        <div id="pub-list-error" class="mb-3 ${listError ? '' : 'hidden'} rounded-lg p-2.5 text-xs whitespace-pre-line ${UI.alertError}">${escapeHtml(listError || '')}</div>
 
         ${list.length === 0
-          ? `<div class="text-center py-8"><p class="text-sm ${UI.muted}">Nenhum vídeo enviado pelo GENFY ainda.</p><p class="text-xs ${UI.muted} mt-1">Use o formulário acima para enviar ou agendar o primeiro vídeo.</p></div>`
+          ? `<div class="text-center py-10"><div class="w-10 h-10 rounded-full bg-[var(--genfy-elevated)] ${UI.muted} flex items-center justify-center mx-auto mb-3">${icon('youtube', 'w-5 h-5')}</div><p class="text-sm ${UI.textStrong}">Nenhum vídeo enviado pelo GENFY ainda.</p><p class="text-xs ${UI.muted} mt-1">Use o formulário acima para enviar ou agendar o primeiro vídeo.</p></div>`
           : `<div class="space-y-3">${list.map((item) => renderPublication(item, { canPublish, editingId, busy })).join('')}</div>`}
       </div>
     </div>

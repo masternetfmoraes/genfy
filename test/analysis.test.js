@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   filterVideosByPeriod,
+  calculateAverageViewsPerHour,
+  calculateEngagementRate,
+  calculateEngagementSummary,
   calculatePerformance,
   calculateMedianViews,
+  calculateViewsPerHour,
   performanceLabel,
   calculateConsistency,
   calculateChannelHealth,
@@ -39,6 +43,36 @@ test('calculatePerformance calcula média, mediana, máximo e mínimo', () => {
   assert.equal(perf.count, 3);
   assert.equal(calculateMedianViews([video('a', 1, 100), video('b', 1, 200)]), 150);
   assert.deepEqual(calculatePerformance([]), { avg: 0, median: 0, max: 0, min: 0, count: 0 });
+});
+
+test('views/hora e engajamento são calculados dos dados brutos do vídeo', () => {
+  const now = new Date('2026-01-03T00:00:00Z').getTime();
+  const publishedAt = new Date(now - DAY).toISOString();
+  const sample = { publishedAt, viewCount: 240, likeCount: 12, commentCount: 12 };
+
+  assert.ok(Math.abs(calculateViewsPerHour(sample, now) - 10) < 0.01);
+  assert.equal(calculateEngagementRate(sample), 10);
+  assert.equal(calculateViewsPerHour({ publishedAt: new Date(now).toISOString(), viewCount: 50 }, now), 50);
+  assert.equal(calculateViewsPerHour({ publishedAt: 'data inválida', viewCount: 50 }, now), null);
+  assert.equal(calculateEngagementRate({ viewCount: 0, likeCount: 5 }), null);
+});
+
+test('médias agregadas de views/hora e engajamento ignoram vídeos sem dados', () => {
+  const now = new Date('2026-01-03T00:00:00Z').getTime();
+  const publishedAt = new Date(now - DAY).toISOString();
+  const videos = [
+    { publishedAt, viewCount: 240, likeCount: 20, commentCount: 10 },
+    { publishedAt, viewCount: 160, likeCount: 10, commentCount: 0 },
+    { viewCount: 999 }
+  ];
+
+  assert.ok(Math.abs(calculateAverageViewsPerHour(videos, now) - (10 + 160 / 24) / 2) < 0.01);
+  assert.equal(calculateAverageViewsPerHour([], now), null);
+  const summary = calculateEngagementSummary(videos);
+  assert.equal(summary.views, 1399);
+  assert.equal(summary.interactions, 40);
+  assert.ok(Math.abs(summary.rate - (40 / 1399) * 100) < 0.01);
+  assert.equal(calculateEngagementSummary([]), null);
 });
 
 test('performanceLabel classifica em relação à média', () => {

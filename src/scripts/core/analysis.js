@@ -46,6 +46,39 @@ export function calculatePerformance(videos) {
   };
 }
 
+export function calculateViewsPerHour(video, now = Date.now()) {
+  const publishedAt = new Date(video && video.publishedAt).getTime();
+  if (!Number.isFinite(publishedAt)) return null;
+  const hours = Math.max(1, (now - publishedAt) / (1000 * 60 * 60));
+  return safeViews(video) / hours;
+}
+
+export function calculateEngagementRate(video) {
+  const views = safeViews(video);
+  if (views <= 0) return null;
+  const likes = Math.max(0, Number(video && video.likeCount) || 0);
+  const comments = Math.max(0, Number(video && video.commentCount) || 0);
+  return ((likes + comments) / views) * 100;
+}
+
+export function calculateAverageViewsPerHour(videos, now = Date.now()) {
+  const values = (Array.isArray(videos) ? videos : [])
+    .map((video) => calculateViewsPerHour(video, now))
+    .filter((value) => value != null && Number.isFinite(value));
+  if (!values.length) return null;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+export function calculateEngagementSummary(videos) {
+  const list = Array.isArray(videos) ? videos : [];
+  const views = list.reduce((sum, video) => sum + safeViews(video), 0);
+  const interactions = list.reduce((sum, video) => (
+    sum + Math.max(0, Number(video && video.likeCount) || 0) + Math.max(0, Number(video && video.commentCount) || 0)
+  ), 0);
+  if (views <= 0) return null;
+  return { views, interactions, rate: (interactions / views) * 100 };
+}
+
 export function sortVideosForContent(videos, sort = 'best') {
   const mode = sort === 'date' ? 'newest' : sort === 'audience' ? 'best' : sort;
   const list = Array.isArray(videos) ? videos.slice() : [];

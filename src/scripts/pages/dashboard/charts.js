@@ -2,19 +2,19 @@ import { escapeHtml, formatDate, formatDecimal, isValidVideo } from '../../core/
 import { UI } from '../../ui/designSystem.js';
 
 const SLICE_COLORS = [
-  { fill: 'text-indigo-500 dark:text-indigo-400', dot: 'bg-indigo-500' },
-  { fill: 'text-emerald-500 dark:text-emerald-400', dot: 'bg-emerald-500' },
-  { fill: 'text-amber-500 dark:text-amber-400', dot: 'bg-amber-500' },
-  { fill: 'text-sky-500 dark:text-sky-400', dot: 'bg-sky-500' }
+  { fill: 'text-[var(--genfy-primary)]', dot: 'bg-[var(--genfy-primary)]' },
+  { fill: 'text-[var(--genfy-success)]', dot: 'bg-[var(--genfy-success)]' },
+  { fill: 'text-[var(--genfy-warning)]', dot: 'bg-[var(--genfy-warning)]' },
+  { fill: 'text-[var(--genfy-muted)]', dot: 'bg-[var(--genfy-muted)]' }
 ];
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value) || 0));
 
 function columnColor(ratio) {
-  if (ratio >= 0.8) return 'text-emerald-500 dark:text-emerald-400';
-  if (ratio >= 0.4) return 'text-indigo-500 dark:text-indigo-400';
-  if (ratio > 0) return 'text-amber-500 dark:text-amber-400';
-  return 'text-gray-300 dark:text-gray-600';
+  if (ratio >= 0.8) return 'text-[var(--genfy-success)]';
+  if (ratio >= 0.4) return 'text-[var(--genfy-primary)]';
+  if (ratio > 0) return 'text-[var(--genfy-warning)]';
+  return 'text-[var(--genfy-muted)] opacity-40';
 }
 
 export function healthColumnsSvg(criteria = []) {
@@ -42,16 +42,16 @@ export function healthColumnsSvg(criteria = []) {
     const label = escapeHtml(cr.short || cr.label || `Critério ${i + 1}`);
 
     return `
-      <rect x="${x.toFixed(1)}" y="${TOP}" width="${barWidth.toFixed(1)}" height="${BASE - TOP}" rx="6" fill="currentColor" class="text-gray-100 dark:text-gray-700" />
+      <rect x="${x.toFixed(1)}" y="${TOP}" width="${barWidth.toFixed(1)}" height="${BASE - TOP}" rx="6" fill="currentColor" class="text-[var(--genfy-elevated)]" />
       ${height > 0 ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${height.toFixed(1)}" rx="6" fill="currentColor" class="${columnColor(ratio)}"><title>${label}: ${formatDecimal(value, 0)} de ${formatDecimal(max, 0)} pontos</title></rect>` : ''}
-      <text x="${center.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor" class="text-gray-700 dark:text-gray-200">${formatDecimal(value, 0)}/${formatDecimal(max, 0)}</text>
-      <text x="${center.toFixed(1)}" y="${BASE + 18}" text-anchor="middle" font-size="10" fill="currentColor" class="text-gray-500 dark:text-gray-400">${label}</text>
+      <text x="${center.toFixed(1)}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor" class="${UI.textStrong}">${formatDecimal(value, 0)}/${formatDecimal(max, 0)}</text>
+      <text x="${center.toFixed(1)}" y="${BASE + 18}" text-anchor="middle" font-size="11" fill="currentColor" class="${UI.muted}">${label}</text>
     `;
   }).join('');
 
   return `
     <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Gráfico de colunas com os pontos de cada critério do Channel Health">
-      <line x1="${LEFT}" x2="${W - RIGHT}" y1="${BASE}" y2="${BASE}" stroke="currentColor" stroke-width="1" class="text-gray-200 dark:text-gray-600" />
+      <line x1="${LEFT}" x2="${W - RIGHT}" y1="${BASE}" y2="${BASE}" stroke="currentColor" stroke-width="1" class="text-[var(--genfy-border)]" />
       ${bars}
     </svg>
   `;
@@ -90,7 +90,7 @@ export function healthCompositionHtml(criteria = [], score = 0) {
   }).join('');
 
   const legend = slices.map((slice) => `
-    <div class="flex items-center gap-2 text-[11px]" title="${formatDecimal(slice.points, 0)} ponto(s)">
+    <div class="flex items-center gap-2 text-xs" title="${formatDecimal(slice.points, 0)} ponto(s)">
       <span class="w-2 h-2 rounded-full flex-shrink-0 ${slice.color.dot}"></span>
       <span class="truncate ${UI.textBody}">${slice.label}</span>
       <span class="ml-auto font-semibold ${UI.textStrong}">${Math.round((slice.points / total) * 100)}%</span>
@@ -101,8 +101,8 @@ export function healthCompositionHtml(criteria = [], score = 0) {
     <div class="flex flex-wrap items-center gap-4">
       <svg viewBox="0 0 100 100" class="w-24 h-24 flex-shrink-0" role="img" aria-label="Gráfico de pizza da composição do score do Channel Health">
         ${paths}
-        <text x="50" y="48" text-anchor="middle" font-size="18" font-weight="700" fill="currentColor" class="text-gray-900 dark:text-white">${clamp(score, 0, 100)}</text>
-        <text x="50" y="61" text-anchor="middle" font-size="9" fill="currentColor" class="text-gray-500 dark:text-gray-400">pontos</text>
+        <text x="50" y="48" text-anchor="middle" font-size="18" font-weight="700" fill="currentColor" class="${UI.textStrong}">${clamp(score, 0, 100)}</text>
+        <text x="50" y="61" text-anchor="middle" font-size="11" fill="currentColor" class="${UI.muted}">pontos</text>
       </svg>
       <div class="flex-1 min-w-[130px] space-y-1.5">${legend}</div>
     </div>
@@ -140,25 +140,25 @@ export function publicationGapChartSvg(videos = []) {
   const area = `${line} L${x(points.length - 1).toFixed(1)},${H - PAD_B} L${x(0).toFixed(1)},${H - PAD_B} Z`;
 
   const averageLine = `
-    <line x1="${PAD_X}" x2="${W - PAD_X}" y1="${y(average).toFixed(1)}" y2="${y(average).toFixed(1)}" stroke="currentColor" stroke-dasharray="5 4" class="text-gray-400 dark:text-gray-500" />
-    <text x="${W - PAD_X}" y="${(y(average) - 5).toFixed(1)}" text-anchor="end" font-size="10" fill="currentColor" class="text-gray-500 dark:text-gray-400">média ${formatDecimal(average, 1)} dia(s)</text>
+    <line x1="${PAD_X}" x2="${W - PAD_X}" y1="${y(average).toFixed(1)}" y2="${y(average).toFixed(1)}" stroke="currentColor" stroke-dasharray="5 4" class="text-[var(--genfy-muted)]" />
+    <text x="${W - PAD_X}" y="${(y(average) - 5).toFixed(1)}" text-anchor="end" font-size="11" fill="currentColor" class="${UI.muted}">média ${formatDecimal(average, 1)} dia(s)</text>
   `;
 
   const step = Math.ceil(points.length / 6);
   const dots = points.map((point, i) => `
-    <circle cx="${x(i).toFixed(1)}" cy="${y(point.value).toFixed(1)}" r="3.5" fill="currentColor" class="text-indigo-500 dark:text-indigo-400">
+    <circle cx="${x(i).toFixed(1)}" cy="${y(point.value).toFixed(1)}" r="4" fill="currentColor" class="text-[var(--genfy-primary)]">
       <title>${escapeHtml(point.label)}: ${formatDecimal(point.value, 1)} dia(s)</title>
     </circle>
-    ${i % step === 0 || i === points.length - 1 ? `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9" fill="currentColor" class="text-gray-500 dark:text-gray-400">${escapeHtml(point.label)}</text>` : ''}
+    ${i % step === 0 || i === points.length - 1 ? `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="currentColor" class="${UI.muted}">${escapeHtml(point.label)}</text>` : ''}
   `).join('');
 
   return `
     <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" role="img" aria-label="Gráfico de linha do intervalo entre publicações recentes">
-      <path d="${area}" fill="currentColor" class="text-indigo-500/10" />
+      <path d="${area}" fill="currentColor" class="text-[var(--genfy-primary)] opacity-10" />
       ${averageLine}
-      <path d="${line}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" class="text-indigo-500 dark:text-indigo-400" />
+      <path d="${line}" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" class="text-[var(--genfy-primary)]" />
       ${dots}
     </svg>
-    <p class="text-[11px] ${UI.muted} mt-1">Últimos ${points.length} intervalos • média de ${formatDecimal(average, 1)} dia(s) entre publicações.</p>
+    <p class="text-xs ${UI.muted} mt-1">Últimos ${points.length} intervalos • média de ${formatDecimal(average, 1)} dia(s) entre publicações.</p>
   `;
 }
