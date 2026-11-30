@@ -595,3 +595,24 @@ Análise Técnica (onde fica a ordenação "Melhor desempenho"), antes de "Compa
 - `gh` não estava instalado, então não houve PR: o merge foi feito diretamente com Git.
   Identidade dos commits: `masternetfmoraes <masternetfmoraes@users.noreply.github.com>`
   (passada por variáveis de ambiente, sem alterar `git config`).
+
+## 28. Views/hora e engajamento na IA e nas estatísticas (28/11/2026)
+
+Pedido: acrescentar **views por hora** e **taxa de engajamento** à Análise Técnica por IA e
+às estatísticas estáticas (KPIs da Visão geral), nos dois lugares.
+
+Mudanças:
+- `core/analysis.js`: novos helpers puros `calculateViewsPerHour` (idade mínima de 1 hora,
+  igual ao cálculo de vídeos em alta), `calculateEngagementRate` ((curtidas + comentários) /
+  visualizações), `calculateAverageViewsPerHour` e `calculateEngagementSummary` (agregado por
+  vídeos, com `views`, `interactions` e `rate`). Dados ausentes retornam `null`.
+- `render.js`: linha "Dados brutos do YouTube" de cada vídeo/short ganha chips de views/hora
+  e engajamento; Visão geral ganha os KPIs "Média de views/hora" e "Taxa de engajamento".
+  Nenhuma chamada nova à API — tudo vem de `viewCount`, `likeCount`, `commentCount` e
+  `publishedAt` já carregados.
+- `geminiService.js`: prompt individual passa a informar views/hora e engajamento na seção
+  DESEMPENHO; prompt do canal informa velocidade média, engajamento agregado e as métricas
+  do melhor vídeo. Flags "indisponível" quando faltam dados.
+- Testes novos em `analysis.test.js`, `geminiAi.test.js` e `charts.test.js`; README atualizado.
+
+Validação: `npm run validate` → lint OK (61 JS) e 104/104 testes.

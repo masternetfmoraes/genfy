@@ -39,6 +39,8 @@ test('prompt da análise individual traz seções, dados do vídeo e sinais de S
     video: {
       title: 'Meu vídeo',
       viewCount: 320,
+      likeCount: 32,
+      commentCount: 0,
       durationSeconds: 900,
       publishedAt: '2025-08-14T00:00:00Z',
       description,
@@ -53,6 +55,8 @@ test('prompt da análise individual traz seções, dados do vídeo e sinais de S
   assert.match(prompt, /PRÓXIMOS PASSOS:/);
   assert.match(prompt, /Meu vídeo/);
   assert.match(prompt, /2\.00x a média/);
+  assert.match(prompt, /Views\/hora: [\d,.]+/);
+  assert.match(prompt, /Taxa de engajamento \(curtidas \+ comentários sobre visualizações\): 10%/);
   assert.match(prompt, new RegExp(`Descrição: ${description.length} caracteres`));
   assert.match(prompt, /Tags \(2\): youtube, seo/);
   assert.match(prompt, /Categoria: 22/);
@@ -71,8 +75,8 @@ test('prompt da análise geral do canal traz seções e contexto agregado', () =
     channel: { title: 'Canal Teste' },
     periodLabel: '28 dias',
     videos: [
-      { title: 'Vídeo campeão', viewCount: 1000, publishedAt: '2025-08-14T00:00:00Z' },
-      { title: 'Outro vídeo', viewCount: 200 }
+      { title: 'Vídeo campeão', viewCount: 1000, likeCount: 50, commentCount: 10, publishedAt: '2025-08-14T00:00:00Z' },
+      { title: 'Outro vídeo', viewCount: 200, likeCount: 10, commentCount: 0 }
     ],
     perf: { avg: 600, median: 600, max: 1000 },
     bestDay: { best: { label: 'sábado' } },
@@ -102,6 +106,9 @@ test('prompt da análise geral do canal traz seções e contexto agregado', () =
   assert.match(prompt, /28 dias/);
   assert.match(prompt, /Vídeo campeão/);
   assert.match(prompt, /1\.000 visualizações/);
+  assert.match(prompt, /Velocidade média: [\d,.]+ views\/hora/);
+  assert.match(prompt, /Taxa de engajamento \(curtidas \+ comentários sobre visualizações\): 5,8%/);
+  assert.match(prompt, /Melhor vídeo — views\/hora: [\d,.]+; engajamento: 6%/);
   assert.match(prompt, /sábado noite/);
   assert.match(prompt, /Ideia A/);
 });
