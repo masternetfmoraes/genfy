@@ -2,11 +2,24 @@ import { getGeminiApiKey, loadGeminiSettings } from './geminiConfig.js';
 import { generateGeminiText, listGeminiModels } from './geminiClient.js';
 import { noApiKeyFailure } from './geminiErrors.js';
 import { getSeoSignals, truncateSeoText } from '../../core/seo.js';
+import {
+  calculateAverageViewsPerHour,
+  calculateEngagementRate,
+  calculateEngagementSummary,
+  calculateViewsPerHour
+} from '../../core/analysis.js';
+import { formatDecimal, formatPercent } from '../../core/format.js';
+
+function metricOrUnavailable(value, format) {
+  return value == null || !Number.isFinite(value) ? 'indisponível' : format(value);
+}
 
 export function buildVideoAnalysisPrompt({ video = {}, channel = {}, avgViews = 0 } = {}) {
   const views = Number(video.viewCount || 0) || 0;
   const avg = Number(avgViews || 0) || 0;
   const ratio = avg > 0 ? `${(views / avg).toFixed(2)}x a média do período` : 'média do período indisponível';
+  const viewsPerHour = calculateViewsPerHour(video);
+  const engagementRate = calculateEngagementRate(video);
   const duration = Number(video.durationSeconds || 0) || 0;
   const kind = duration > 0 && duration <= 60 ? 'Short' : 'Vídeo longo';
   const published = video.publishedAt ? String(video.publishedAt).slice(0, 10) : 'data indisponível';
@@ -35,6 +48,8 @@ export function buildVideoAnalysisPrompt({ video = {}, channel = {}, avgViews = 
     `Tipo: ${kind}.`,
     `Publicação: ${published}.`,
     `Visualizações: ${views} (${ratio}; média arredondada: ${Math.round(avg)}).`,
+    `Views/hora: ${metricOrUnavailable(viewsPerHour, (value) => formatDecimal(value, 1))}.`,
+    `Taxa de engajamento (curtidas + comentários sobre visualizações): ${metricOrUnavailable(engagementRate, formatPercent)}.`,
     durationLine,
     `Título: ${seo.titleLength} caracteres.`,
     `Descrição: ${seoDescription}`,
@@ -80,6 +95,10 @@ export function buildChannelAnalysisPrompt(ctx = {}) {
   const trendText = trend && trend.diffPct != null
     ? `${displayNumber(Math.abs(trend.diffPct))}% de ${trend.diffPct >= 0 ? 'crescimento' : 'queda'}`
     : 'dados insuficientes';
+  const avgViewsPerHour = calculateAverageViewsPerHour(videos);
+  const engagement = calculateEngagementSummary(videos);
+  const bestViewsPerHour = best ? calculateViewsPerHour(best) : null;
+  const bestEngagementRate = best ? calculateEngagementRate(best) : null;
 
   return [
     'Você é um consultor de crescimento de canais do YouTube.',
@@ -96,6 +115,8 @@ export function buildChannelAnalysisPrompt(ctx = {}) {
     `Canal: ${channel.title || 'canal conectado'}.`,
     `Período analisado: ${periodLabel}.`,
     `Amostra: ${videos.length} vídeo(s)/short(s); média de ${displayNumber(perf.avg)} visualizações; mediana de ${displayNumber(perf.median)}; maior vídeo com ${displayNumber(perf.max)}.`,
+    `Velocidade média: ${metricOrUnavailable(avgViewsPerHour, (value) => `${formatDecimal(value, 1)} views/hora`)}.`,
+    `Taxa de engajamento (curtidas + comentários sobre visualizações): ${engagement ? formatPercent(engagement.rate) : 'indisponível'} (${engagement ? `${displayNumber(engagement.interactions)} interações em ${displayNumber(engagement.views)} views` : 'sem dados'}).`,
     `Regularidade: ${consistency ? `índice ${consistency.score}/100, intervalo médio de ${Number(consistency.avgGapDays || 0).toFixed(1)} dia(s)` : 'dados insuficientes'}.`,
     `Saúde do canal: ${health ? `${health.score}/100` : 'dados insuficientes'}.`,
     `Tendência da amostra: ${trendText}.`,
@@ -103,6 +124,7 @@ export function buildChannelAnalysisPrompt(ctx = {}) {
     `Assuntos recorrentes: ${topTopics}.`,
     `Vídeos de maior desempenho: ${topVideoList}.`,
     `Melhor vídeo do canal: "${best ? best.title || 'sem título' : 'sem dados'}" com ${displayNumber(best ? best.viewCount : 0)} visualizações, publicado em ${best && best.publishedAt ? String(best.publishedAt).slice(0, 10) : 'data indisponível'}.`,
+    `Melhor vídeo — views/hora: ${metricOrUnavailable(bestViewsPerHour, (value) => formatDecimal(value, 1))}; engajamento: ${metricOrUnavailable(bestEngagementRate, formatPercent)}.`,
     `Insights calculados pelo sistema: ${insights.join(' ') || 'sem dados'}`,
     `Recomendações calculadas pelo sistema: ${recommendations.join(' ') || 'sem dados'}`,
     `Ideias calculadas pelo sistema: ${ideas.map((idea) => idea.title).join('; ') || 'sem dados'}.`,

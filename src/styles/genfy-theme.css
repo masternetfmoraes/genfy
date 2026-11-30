@@ -1,9 +1,54 @@
-/* =====================================================================
-   GENFY — estilos auxiliares que não cabem bem em utilitários
-   ===================================================================== */
+:root {
+  --genfy-bg: #f5f7fb;
+  --genfy-sidebar: #ffffff;
+  --genfy-surface: #ffffff;
+  --genfy-elevated: #f8fafc;
+  --genfy-border: #e2e8f0;
+  --genfy-border-soft: #edf2f7;
+  --genfy-text: #0f172a;
+  --genfy-text-body: #334155;
+  --genfy-muted: #64748b;
+  --genfy-primary: #4f46e5;
+  --genfy-primary-hover: #4338ca;
+  --genfy-on-primary: #ffffff;
+  --genfy-primary-soft: rgba(79, 70, 229, 0.1);
+  --genfy-success: #059669;
+  --genfy-success-soft: rgba(16, 185, 129, 0.12);
+  --genfy-warning: #d97706;
+  --genfy-warning-soft: rgba(245, 158, 11, 0.12);
+  --genfy-danger: #e11d48;
+  --genfy-danger-soft: rgba(248, 113, 113, 0.12);
+  --genfy-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --genfy-shadow-hover: 0 6px 18px rgba(15, 23, 42, 0.06);
+  --genfy-sidebar-width: 15rem;
+  --genfy-sidebar-width-collapsed: 4.5rem;
+}
+
+.dark {
+  --genfy-bg: #0b0f19;
+  --genfy-sidebar: #0d1320;
+  --genfy-surface: #131b2b;
+  --genfy-elevated: #192438;
+  --genfy-border: #273449;
+  --genfy-border-soft: #1e2a3d;
+  --genfy-text: #f1f5f9;
+  --genfy-text-body: #cbd5e1;
+  --genfy-muted: #94a3b8;
+  --genfy-primary: #818cf8;
+  --genfy-primary-hover: #a5b4fc;
+  --genfy-on-primary: #0b0f19;
+  --genfy-primary-soft: rgba(99, 102, 241, 0.16);
+  --genfy-success: #34d399;
+  --genfy-success-soft: rgba(16, 185, 129, 0.14);
+  --genfy-warning: #fbbf24;
+  --genfy-warning-soft: rgba(245, 158, 11, 0.14);
+  --genfy-danger: #f87171;
+  --genfy-danger-soft: rgba(248, 113, 113, 0.14);
+  --genfy-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  --genfy-shadow-hover: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
 
 @layer base {
-  /* Scrollbar discreta (Firefox + WebKit) */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgba(148, 163, 184, 0.4) transparent;
@@ -17,12 +62,24 @@
   *::-webkit-scrollbar-thumb:hover { background-color: rgba(148, 163, 184, 0.6); }
 }
 
-/* Chevron do <details> do YouTube (sidebar) */
 .genfy-youtube-details > summary .genfy-chevron {
-  transition: transform 200ms ease;
+  transition: transform 150ms ease;
 }
 .genfy-youtube-details[open] > summary .genfy-chevron {
   transform: rotate(90deg);
 }
 .genfy-youtube-details > summary::-webkit-details-marker { display: none; }
 .genfy-youtube-details > summary { list-style: none; }
+
+.genfy-sidebar-collapsed { width: var(--genfy-sidebar-width-collapsed) !important; }
+.genfy-sidebar-collapsed .genfy-sidebar-label,
+.genfy-sidebar-collapsed .genfy-sidebar-brand-text,
+.genfy-sidebar-collapsed .genfy-sidebar-section-title,
+.genfy-sidebar-collapsed .genfy-sidebar-footer-text,
+.genfy-sidebar-collapsed .genfy-chevron,
+.genfy-sidebar-collapsed .genfy-sidebar-connect-text { display: none !important; }
+.genfy-sidebar-collapsed .genfy-sidebar-connect { padding: 0.5rem !important; }
+.genfy-sidebar-collapsed .genfy-sidebar-row { justify-content: center !important; padding-left: 0.5rem !important; padding-right: 0.5rem !important; }
+.genfy-sidebar-collapsed .genfy-sidebar-head { justify-content: center !important; padding-left: 0.5rem !important; padding-right: 0.5rem !important; }
+.genfy-sidebar-collapsed .genfy-sidebar-nav { padding-left: 0.5rem !important; padding-right: 0.5rem !important; }
+.genfy-sidebar-collapsed .genfy-sidebar-submenu { margin-left: 0 !important; padding-left: 0 !important; border-left: 0 !important; }

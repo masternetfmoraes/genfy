@@ -42,6 +42,7 @@ import {
 } from '../../services/entitlement/entitlementClient.js';
 import { applyTheme, nextTheme, THEME_LABEL, watchSystemTheme } from '../../ui/theme.js';
 import { UI } from '../../ui/designSystem.js';
+import { icon } from '../../ui/icons.js';
 import {
   animateCounters,
   skeletonHtml,
@@ -69,11 +70,8 @@ import {
 import {
   CACHE_KEY,
   PREFS_KEY,
-  CHECKLIST_KEY,
   PUBLICATIONS_KEY,
   PERIOD_LABELS,
-  DEFAULT_CHECKLIST,
-  CHECKLIST_ITEMS,
   DEFAULT_REGION_CODE,
   TRENDING_MODES
 } from '../../constants.js';
@@ -89,16 +87,13 @@ import {
   calculateTrend,
   generateInsights,
   generateRecommendations,
-  generateVideoIdeas,
   buildRecommendedCalendar
 } from '../../core/analysis.js';
 import {
   state,
   savePrefs,
-  saveChecklist,
   savePublications,
   loadPersistedState,
-  resetChecklist,
   normalizeContentSort
 } from './state.js';
 import { mountPublishing } from '../../modules/youtube/publishing/controller/publishingController.js';
@@ -116,18 +111,24 @@ let forceTrending = false;
 let entitlementRequestId = 0;
 let publishingController = null;
 
-function openMobileSidebar() {
+function setMobileSidebar(open) {
   const sb = document.getElementById('sidebar');
   const ov = document.getElementById('sidebar-overlay');
-  if (sb) sb.classList.remove('-translate-x-full');
-  if (ov) ov.classList.remove('hidden');
+  const menu = document.getElementById('btn-mobile-menu');
+  if (sb) sb.classList.toggle('-translate-x-full', !open);
+  if (ov) {
+    ov.classList.toggle('hidden', !open);
+    ov.setAttribute('aria-hidden', String(!open));
+  }
+  if (menu) menu.setAttribute('aria-expanded', String(open));
+}
+
+function openMobileSidebar() {
+  setMobileSidebar(true);
 }
 
 function closeMobileSidebar() {
-  const sb = document.getElementById('sidebar');
-  const ov = document.getElementById('sidebar-overlay');
-  if (sb) sb.classList.add('-translate-x-full');
-  if (ov) ov.classList.add('hidden');
+  setMobileSidebar(false);
 }
 
 function ensureMainRoot() {
@@ -186,11 +187,16 @@ function renderHeader() {
   const isConnected = state.status === 'connected' && c;
 
   headerEl.innerHTML = `
-    <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
       <div class="flex items-center gap-3 min-w-0">
-        <button type="button" id="btn-mobile-menu" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 flex-shrink-0" aria-label="Menu">☰</button>
+        <button type="button" id="btn-mobile-menu"
+          class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border ${UI.border} bg-[var(--genfy-surface)] ${UI.textBody} flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--genfy-primary)]"
+          aria-label="Abrir menu" aria-expanded="false">${icon('menu', 'w-5 h-5')}</button>
+        <div class="w-9 h-9 rounded-lg bg-[var(--genfy-primary-soft)] ${UI.primary} flex items-center justify-center text-sm font-semibold flex-shrink-0" aria-hidden="true">
+          ${isConnected && c.title ? escapeHtml(c.title.trim().charAt(0).toUpperCase()) : icon('spark', 'w-5 h-5')}
+        </div>
         <div class="min-w-0">
-          <h2 class="text-base font-semibold text-gray-900 dark:text-white truncate">
+          <h2 class="text-base font-semibold tracking-tight ${UI.textStrong} truncate">
             ${isConnected ? escapeHtml(c.title) : t('app.dashboardTitle')}
           </h2>
           <p class="text-xs ${UI.muted}" id="genfy-last-updated">
@@ -200,17 +206,15 @@ function renderHeader() {
       </div>
 
       ${isConnected ? `
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="flex items-center gap-1.5 text-xs">
-            <span class="w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
-            <span class="${UI.textBody} font-medium">${t('header.connected')}</span>
-          </div>
+        <div class="flex flex-wrap items-center gap-2 md:gap-3">
+          <span class="${UI.badgeBase} ${UI.badgeStatusActive}">
+            <span class="w-1.5 h-1.5 rounded-full bg-[var(--genfy-success)]" aria-hidden="true"></span>
+            ${t('header.connected')}
+          </span>
           ${view.renderPeriodSwitcher()}
-          <button type="button" id="btn-refresh" class="${UI.buttonSecondary}" title="Atalho: R">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <path d="M4 4v6h6M20 20v-6h-6M4 10a8 8 0 0114-4.9M20 14a8 8 0 01-14 4.9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-            </svg>
-            ${t('header.refresh')}
+          <button type="button" id="btn-refresh" class="${UI.buttonBase} ${UI.buttonSecondary}" title="Atalho: R" aria-label="${t('header.refresh')}">
+            ${icon('refresh', 'w-4 h-4')}
+            <span>${t('header.refresh')}</span>
           </button>
         </div>
       ` : ''}
@@ -241,7 +245,8 @@ function renderSignedOut() {
   const wrapper = document.createElement('div');
   wrapper.className = `${UI.font} ${UI.card} p-10 text-center`;
   wrapper.innerHTML = `
-    <h3 class="text-xl font-semibold mb-2 text-gray-900 dark:text-white">${t('auth.title')}</h3>
+    <div class="w-12 h-12 rounded-xl bg-[var(--genfy-primary-soft)] ${UI.primary} flex items-center justify-center mx-auto mb-4">${icon('youtube', 'w-6 h-6')}</div>
+    <h3 class="text-xl font-semibold mb-2 text-[var(--genfy-text)]">${t('auth.title')}</h3>
     <p class="${UI.textBody} mb-6 max-w-md mx-auto">${t('auth.description')}</p>
     <button type="button" id="btn-signin" class="${UI.buttonBase} ${UI.buttonPrimary}">${t('auth.signIn')}</button>
   `;
@@ -254,8 +259,8 @@ function buildStatusBlock(message) {
   el.className = `${UI.font} ${UI.card} p-10 flex items-center justify-center gap-3`;
   el.setAttribute('aria-busy', 'true');
   el.innerHTML = `
-    <span class="inline-block w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
-    <span class="text-gray-600 dark:text-gray-300 font-medium">${escapeHtml(message)}</span>
+    <span class="inline-block w-4 h-4 border-2 border-[var(--genfy-primary)] border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
+    <span class="text-[var(--genfy-text-body)] font-medium">${escapeHtml(message)}</span>
   `;
   return el;
 }
@@ -281,7 +286,8 @@ function renderError() {
   const wrapper = document.createElement('div');
   wrapper.className = `${UI.font} ${UI.card} p-10 text-center`;
   wrapper.innerHTML = `
-    <h3 class="text-xl font-semibold mb-2 text-rose-600 dark:text-rose-400">${t('error.title')}</h3>
+    <div class="w-12 h-12 rounded-xl bg-[var(--genfy-danger-soft)] ${UI.danger} flex items-center justify-center mx-auto mb-4">${icon('alert', 'w-6 h-6')}</div>
+    <h3 class="text-xl font-semibold mb-2 text-[var(--genfy-danger)]">${t('error.title')}</h3>
     <p class="${UI.textBody} mb-6">${escapeHtml(state.errorMessage)}</p>
     <button type="button" id="btn-retry" class="${UI.buttonBase} ${UI.buttonDanger}">${t('error.retry')}</button>
   `;
@@ -321,8 +327,6 @@ function renderConnected() {
       ${view.renderBestTimes(bestDay, bestTime, bestCombo, videos.length)}
       ${view.renderRecommendedSchedule(calendar)}
       ${view.renderScheduler()}
-      ${view.renderIdeaGenerator(topics)}
-      ${view.renderChecklist()}
       ${view.renderInsights(insights, recommendations)}
       ${view.renderTrends(trend, videos)}
       ${view.renderSettings(c, allVideos.length, videos.length)}
@@ -690,7 +694,7 @@ function setGeminiStatus(message, isError = false) {
   const el = document.getElementById('genfy-gemini-status');
   if (!el) return;
   el.textContent = message;
-  el.className = `text-[11px] ${isError ? UI.danger : UI.muted}`;
+  el.className = `text-xs ${isError ? UI.danger : UI.muted}`;
 }
 
 function setGeminiEntry(videoId, patch) {
@@ -801,8 +805,7 @@ function getChannelAnalysisContext() {
     health,
     trend,
     insights,
-    recommendations,
-    ideas: generateVideoIdeas(topics)
+    recommendations
   };
 }
 
@@ -1154,18 +1157,6 @@ async function loadContentComments() {
   renderConnected();
 }
 
-function updateChecklistProgress() {
-  const completed = Object.values(state.checklist).filter(Boolean).length;
-  const pct = Math.round((completed / CHECKLIST_ITEMS.length) * 100);
-  const fill = document.getElementById('checklist-progress-fill');
-  const label = document.getElementById('checklist-progress-label');
-  if (fill) fill.style.width = `${pct}%`;
-  if (label) {
-    label.textContent = `${pct}% Completo`;
-    label.className = `text-sm font-bold ${pct === 100 ? UI.success : UI.primary}`;
-  }
-}
-
 function wireConnectedListeners() {
   wireAudienceListeners();
   wireTrendingListeners();
@@ -1440,29 +1431,8 @@ function wireConnectedListeners() {
       exportJson({
         exportedAt: new Date().toISOString(),
         channel: state.channel,
-        publications: state.publications,
-        checklist: state.checklist
+        publications: state.publications
       });
-    });
-  }
-
-  document.querySelectorAll('.genfy-checklist-item').forEach((cb) => {
-    cb.addEventListener('change', () => {
-      state.checklist[cb.dataset.key] = cb.checked;
-      saveChecklist();
-      updateChecklistProgress();
-    });
-  });
-
-  const resetChecklistBtn = document.getElementById('btn-reset-checklist');
-  if (resetChecklistBtn) {
-    resetChecklistBtn.addEventListener('click', () => {
-      resetChecklist();
-      saveChecklist();
-      document.querySelectorAll('.genfy-checklist-item').forEach((cb) => {
-        cb.checked = false;
-      });
-      updateChecklistProgress();
     });
   }
 
@@ -1558,7 +1528,6 @@ async function handleSignOut() {
   state.videoGemini = {};
   state.channelGemini = { open: false, status: 'idle', text: '', error: '', model: '', analyzedAt: '' };
   state.entitlement = { status: 'idle', data: null, error: '' };
-  state.checklist = { ...DEFAULT_CHECKLIST };
   resetAnalyticsState();
   resetTrendingState();
   state.channel = null;
@@ -1566,7 +1535,6 @@ async function handleSignOut() {
   state.status = 'signed-out';
   await Promise.all([
     storageRemove(CACHE_KEY),
-    storageRemove(CHECKLIST_KEY),
     storageRemove(PUBLICATIONS_KEY),
     storageRemove(PREFS_KEY),
     clearAnalyticsCache(),
@@ -1609,6 +1577,7 @@ function setupKeyboardShortcuts() {
       closeChannelModal();
       return;
     }
+    if (e.key === 'Escape') closeMobileSidebar();
     if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     const key = e.key.toLowerCase();
     if (key === 't') {
@@ -1626,6 +1595,10 @@ export async function boot() {
   applyTheme(state.theme);
   watchSystemTheme(() => state.theme);
   setupKeyboardShortcuts();
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth >= 768) closeMobileSidebar();
+  });
 
   document.addEventListener('click', (e) => {
     const periodBtn = e.target && e.target.closest && e.target.closest('.genfy-period-btn');

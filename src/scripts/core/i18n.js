@@ -26,8 +26,6 @@ const LOCALES = {
     'nav.viral': 'Em alta no YouTube',
     'nav.insights': 'Insights',
     'nav.schedule': 'Agendador',
-    'nav.ideas': 'Gerador de Ideias',
-    'nav.checklist': 'Checklist',
 
     'sidebar.connectPrompt': 'Conecte sua conta para desbloquear análises de desempenho, agendador e ferramentas de criação.',
     'sidebar.signIn': 'Entrar com Google',
@@ -51,8 +49,6 @@ const LOCALES = {
     'section.audience': 'Público',
     'section.times': 'Melhor horário para publicar',
     'section.schedule': 'Agendador de Conteúdo',
-    'section.ideas': 'Gerador de Ideias',
-    'section.checklist': 'Checklist de Publicação',
     'section.insights': 'GENFY Insights',
     'section.trends': 'Tendências do canal',
     'section.viral': 'Em alta no YouTube',

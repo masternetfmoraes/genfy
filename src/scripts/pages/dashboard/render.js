@@ -4,12 +4,12 @@ import {
   CALC_BADGE_HTML as CALC_BADGE,
   performanceBadgeClass
 } from '../../ui/designSystem.js';
+import { icon } from '../../ui/icons.js';
 import { t } from '../../core/i18n.js';
 import {
   WEEKDAY_SHORT,
   HOUR_BLOCKS,
   MIN_FOR_TIME_ANALYSIS,
-  CHECKLIST_ITEMS,
   APP_VERSION,
   FALLBACK_CATEGORIES,
   PERIOD_LABELS,
@@ -31,9 +31,12 @@ import {
 } from '../../core/format.js';
 import {
   analyzeTopics,
+  calculateAverageViewsPerHour,
   calculateConsistency,
+  calculateEngagementRate,
+  calculateEngagementSummary,
+  calculateViewsPerHour,
   performanceLabel,
-  generateVideoIdeas,
   sortVideosForContent
 } from '../../core/analysis.js';
 import { getSeoSignals } from '../../core/seo.js';
@@ -88,8 +91,8 @@ export function renderPeriodSwitcher({ showLabel = false } = {}) {
 
   return `
     <div class="flex flex-wrap items-center gap-2" role="group" aria-label="${t('header.period')}">
-      ${showLabel ? `<span class="text-[11px] ${MUTED} font-semibold uppercase tracking-wide">${t('header.period')}</span>` : ''}
-      <div class="flex flex-wrap rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden text-xs bg-white dark:bg-gray-800">${buttons}</div>
+      ${showLabel ? `<span class="text-xs ${MUTED} font-medium">${t('header.period')}</span>` : ''}
+      <div class="${UI.segmented}">${buttons}</div>
     </div>
   `;
 }
@@ -103,6 +106,8 @@ export function renderOverview({ c, videos, perf, health, trend }) {
   const bestVideo = videos.length > 0
     ? videos.reduce((best, v) => (safeViews(v) > safeViews(best) ? v : best), videos[0])
     : null;
+  const avgViewsPerHour = calculateAverageViewsPerHour(videos);
+  const engagement = calculateEngagementSummary(videos);
 
   const consistency = calculateConsistency(videos);
   const frequencyText = !consistency
@@ -114,88 +119,120 @@ export function renderOverview({ c, videos, perf, health, trend }) {
     : `<span class="text-xs ${MUTED}">Sem histórico</span>`;
 
   const kpiCards = [
-    { label: 'Inscritos', value: formatNumber(c.subscriberCount), note: 'Dado real do YouTube', calc: false, trend: null, animate: true },
-    { label: 'Visualizações totais', value: formatNumber(c.viewCount), note: 'Dado real do YouTube', calc: false, trend: null, animate: true },
-    { label: 'Vídeos publicados', value: formatNumber(c.videoCount), note: 'Dado real do YouTube', calc: false, trend: null, animate: true },
-    { label: 'Média de visualizações', value: avgViewsText, note: `Com base em ${videos.length} vídeo(s)`, calc: true, trend: trendBadge, animate: true },
-    { label: 'Melhor vídeo recente', value: bestVideo ? formatNumber(safeViews(bestVideo)) : '—', note: bestVideo ? truncate(bestVideo.title, 40) : 'Sem dados', calc: true, trend: null, animate: true },
-    { label: 'Frequência de publicação', value: frequencyText, note: 'Baseado na amostra recente', calc: true, trend: null, animate: false }
+    { label: 'Inscritos', value: formatNumber(c.subscriberCount), note: 'Dado real do YouTube', icon: 'audience', calc: false, trend: null, animate: true },
+    { label: 'Visualizações totais', value: formatNumber(c.viewCount), note: 'Dado real do YouTube', icon: 'trending', calc: false, trend: null, animate: true },
+    { label: 'Vídeos publicados', value: formatNumber(c.videoCount), note: 'Dado real do YouTube', icon: 'file', calc: false, trend: null, animate: true },
+    { label: 'Média de visualizações', value: avgViewsText, note: `Com base em ${videos.length} vídeo(s)`, icon: 'compare', calc: true, trend: trendBadge, animate: true },
+    { label: 'Média de views/hora', value: avgViewsPerHour == null ? '—' : formatDecimal(avgViewsPerHour, 1), note: `Com base em ${videos.length} vídeo(s)`, icon: 'clock', calc: true, trend: null, animate: false },
+    { label: 'Taxa de engajamento', value: engagement ? formatPercent(engagement.rate) : '—', note: engagement ? `${formatNumber(engagement.interactions)} curtidas e comentários em ${formatNumber(engagement.views)} views` : 'Sem interações registradas', icon: 'spark', calc: true, trend: null, animate: false },
+    { label: 'Melhor vídeo recente', value: bestVideo ? formatNumber(safeViews(bestVideo)) : '—', note: bestVideo ? truncate(bestVideo.title, 40) : 'Sem dados', icon: 'youtube', calc: true, trend: null, animate: true },
+    { label: 'Frequência de publicação', value: frequencyText, note: 'Baseado na amostra recente', icon: 'calendar', calc: true, trend: null, animate: false }
   ];
 
+  const healthCriteria = health ? health.criteria.map((cr) => {
+    const pct = Math.round((Number(cr.points) || 0) / Math.max(1, Number(cr.max) || 25) * 100);
+    return `
+      <div class="rounded-lg border ${UI.border} p-3.5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-sm font-medium ${UI.textStrong}">${escapeHtml(cr.label)}</p>
+            <p class="text-xs ${MUTED} mt-0.5">${escapeHtml(cr.detail)}</p>
+          </div>
+          <span class="text-sm font-semibold ${UI.primary} whitespace-nowrap">${cr.points}/${cr.max}</span>
+        </div>
+        <div class="${PROGRESS_TRACK} mt-3">
+          <div class="${PROGRESS_FILL}" style="width:${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join('') : '';
+
   const healthBlock = health ? `
-    <div class="${CARD} p-6">
-      <div class="flex items-center justify-between mb-3">
-        <h4 class="${TEXT_STRONG}">GENFY Channel Health</h4>
+    <div class="${CARD} p-5 lg:p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-[var(--genfy-primary-soft)] ${UI.primary} flex items-center justify-center flex-shrink-0">
+            ${icon('spark', 'w-5 h-5')}
+          </div>
+          <div class="min-w-0">
+            <h4 class="text-base font-semibold tracking-tight ${UI.textStrong}">GENFY Channel Health</h4>
+            <p class="text-sm ${UI.textBody} mt-1 max-w-2xl">Indicador do ritmo e da consistência do canal com base na amostra recente de vídeos.</p>
+          </div>
+        </div>
         ${CALC_BADGE}
       </div>
-      <p class="text-[11px] ${MUTED} mb-4">Score experimental baseado nos dados disponíveis.</p>
-      <div class="flex items-center gap-5 mb-4">
-        ${ringHtml(health.score)}
-        <div class="flex-1">
-          <div class="${PROGRESS_TRACK}">
-            <div class="${PROGRESS_FILL}" style="width:${health.score}%"></div>
+      <p class="text-xs ${MUTED} mt-2">Score experimental baseado nos dados disponíveis. Não é uma avaliação oficial do YouTube.</p>
+
+      <div class="mt-5 grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div class="min-w-0">
+          <div class="${UI.panel} flex flex-wrap items-center gap-4">
+            ${ringHtml(health.score)}
+            <div class="min-w-0 flex-1 space-y-2">
+              <p class="text-sm ${UI.textBody}"><span class="text-lg font-semibold ${UI.textStrong}">${health.score} de 100 pontos</span></p>
+              <div class="${PROGRESS_TRACK}">
+                <div class="${PROGRESS_FILL}" style="width:${health.score}%"></div>
+              </div>
+              <p class="text-xs ${MUTED}">Quatro critérios de igual peso compõem o indicador.</p>
+            </div>
           </div>
-          <p class="text-xs ${MUTED} mt-2 font-medium">${health.score} de 100 pontos</p>
+          <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">${healthCriteria}</div>
+        </div>
+
+        <div class="min-w-0 space-y-3">
+          <div class="${UI.panel}">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-sm font-semibold ${UI.textStrong}">Pontuação por critério</p>
+              <span class="text-xs ${MUTED}">máx. 25 pontos cada</span>
+            </div>
+            <div class="mt-2">${healthColumnsSvg(health.criteria)}</div>
+          </div>
+          <div class="${UI.panel}">
+            <p class="text-sm font-semibold ${UI.textStrong}">Composição do score</p>
+            <p class="text-xs ${MUTED} mt-0.5">Participação de cada critério nos ${health.score} pontos.</p>
+            <div class="mt-3">${healthCompositionHtml(health.criteria, health.score)}</div>
+          </div>
         </div>
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div class="p-3 rounded-xl border ${UI.border}">
-          <p class="text-xs ${TEXT_STRONG}">Pontos por critério</p>
-          <p class="text-[11px] ${MUTED} mt-0.5">Pontos conquistados x máximo de cada critério (colunas).</p>
-          ${healthColumnsSvg(health.criteria)}
-        </div>
-        <div class="p-3 rounded-xl border ${UI.border}">
-          <p class="text-xs ${TEXT_STRONG}">Composição do score</p>
-          <p class="text-[11px] ${MUTED} mt-0.5">Participação de cada critério nos ${health.score} pontos (pizza).</p>
-          <div class="mt-3">${healthCompositionHtml(health.criteria, health.score)}</div>
-        </div>
-      </div>
-      <div class="mt-4 p-3 rounded-xl border ${UI.border}">
+
+      <div class="${UI.panel} mt-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p class="text-xs ${TEXT_STRONG}">Intervalo entre publicações</p>
-            <p class="text-[11px] ${MUTED} mt-0.5">Evolução dos intervalos entre vídeos consecutivos (linha).</p>
+            <p class="text-sm font-semibold ${UI.textStrong}">Intervalo entre publicações</p>
+            <p class="text-xs ${MUTED} mt-0.5">Evolução dos intervalos entre vídeos consecutivos.</p>
           </div>
-          ${consistency ? `<span class="text-[11px] font-semibold ${UI.primary}">${formatDecimal(consistency.avgGapDays)} dia(s) em média</span>` : ''}
+          ${consistency ? `<span class="${UI.badgeBase} ${UI.badgeCalc}">${formatDecimal(consistency.avgGapDays)} dia(s) em média</span>` : ''}
         </div>
         <div class="mt-2">${publicationGapChartSvg(videos)}</div>
-      </div>
-      <div class="mt-4 space-y-2.5 border-t ${UI.divider} pt-4">
-        ${health.criteria.map((cr) => `
-          <div class="flex items-center justify-between text-xs">
-            <span class="${TEXT_BODY}">${escapeHtml(cr.label)} <span class="${MUTED}">— ${escapeHtml(cr.detail)}</span></span>
-            <span class="font-semibold text-gray-900 dark:text-white">${cr.points}/${cr.max}</span>
-          </div>
-        `).join('')}
       </div>
     </div>
   ` : `<div class="${CARD} p-6 text-sm ${MUTED}">Channel Health: precisamos de mais vídeos na amostra.</div>`;
 
   return section('overview', t('section.overview'), null, `
-    <div class="${CARD} p-6">
+    <div class="${CARD} p-5 lg:p-6">
       <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-        <img src="${escapeHtml(c.avatar)}" alt="${escapeHtml(c.title)}" class="w-20 h-20 rounded-full object-cover bg-gray-100 dark:bg-gray-700 ${UI.avatar}" />
-        <div class="text-center sm:text-left flex-1">
-          <h3 class="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">${escapeHtml(c.title)}</h3>
+        <img src="${escapeHtml(c.avatar)}" alt="${escapeHtml(c.title)}" class="w-16 h-16 rounded-xl object-cover ${UI.avatar}" />
+        <div class="text-center sm:text-left flex-1 min-w-0">
+          <h3 class="text-xl font-semibold tracking-tight ${UI.textStrong}">${escapeHtml(c.title)}</h3>
           ${c.handle ? `<p class="${TEXT_BODY} mt-1">${escapeHtml(c.handle)}</p>` : ''}
-          ${c.url ? `<a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer" class="${UI.primary} hover:underline text-sm font-medium mt-2 inline-block">Abrir canal no YouTube ↗</a>` : ''}
-          <p class="mt-4 text-sm ${TEXT_BODY} leading-relaxed">${escapeHtml(summary)}</p>
+          ${c.url ? `<a href="${escapeHtml(c.url)}" target="_blank" rel="noopener noreferrer" class="${UI.primary} hover:underline text-sm font-medium mt-2 inline-flex items-center gap-1.5">Abrir canal no YouTube ${icon('trending', 'w-3.5 h-3.5')}</a>` : ''}
+          <p class="mt-3 text-sm ${TEXT_BODY} leading-relaxed">${escapeHtml(summary)}</p>
         </div>
       </div>
       ${c.description ? `<p class="mt-5 text-sm ${MUTED} whitespace-pre-line border-t ${UI.divider} pt-4">${escapeHtml(truncate(c.description, 280))}</p>` : ''}
     </div>
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       ${kpiCards.map((k) => `
-        <div class="${CARD} p-5">
-          <div class="flex items-center justify-between mb-2">
-            <p class="text-[11px] uppercase tracking-wider font-semibold ${MUTED}">${escapeHtml(k.label)}</p>
-            ${k.calc ? CALC_BADGE : ''}
+        <div class="${CARD} p-4 lg:p-5">
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <p class="text-xs font-medium ${MUTED}">${escapeHtml(k.label)}</p>
+            <span class="w-7 h-7 rounded-lg bg-[var(--genfy-primary-soft)] ${UI.primary} flex items-center justify-center flex-shrink-0">${icon(k.icon, 'w-4 h-4')}</span>
           </div>
-          <div class="flex items-baseline gap-2 mt-1">
-            <p ${k.animate ? 'data-animate' : ''} class="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">${escapeHtml(k.value)}</p>
+          <div class="flex flex-wrap items-baseline gap-2">
+            <p ${k.animate ? 'data-animate' : ''} class="text-2xl font-semibold tracking-tight ${UI.textStrong}">${escapeHtml(k.value)}</p>
             ${k.trend || ''}
           </div>
           <p class="text-xs ${MUTED} mt-2">${escapeHtml(k.note)}</p>
+          ${k.calc ? `<div class="mt-3">${CALC_BADGE}</div>` : ''}
         </div>
       `).join('')}
     </div>
@@ -219,16 +256,20 @@ function formatVideoDuration(seconds) {
 
 function renderVideoDataLine(video) {
   const duration = Number(video.durationSeconds) || 0;
+  const viewsPerHour = calculateViewsPerHour(video);
+  const engagementRate = calculateEngagementRate(video);
   const items = [
     `${formatNumber(safeViews(video))} visualizações`,
+    `${viewsPerHour == null ? '—' : formatDecimal(viewsPerHour, 1)} views/hora`,
+    `${engagementRate == null ? '—' : formatPercent(engagementRate)} engajamento`,
     `${formatNumber(Number(video.likeCount) || 0)} curtidas`,
     `${formatNumber(Number(video.commentCount) || 0)} comentários`,
     `${duration > 0 ? formatVideoDuration(duration) : '—'} de duração`,
     `ID ${escapeHtml(truncate(video.id || '', 16))}`
   ];
-  const chips = items.map((item) => `<span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800">${item}</span>`).join('');
+  const chips = items.map((item) => `<span class="px-2 py-0.5 rounded bg-[var(--genfy-elevated)]">${item}</span>`).join('');
   return `
-    <div class="mt-2 ml-10 flex flex-wrap items-center gap-2 text-[11px] ${MUTED}">
+    <div class="mt-2 ml-10 flex flex-wrap items-center gap-2 text-xs ${MUTED}">
       <span class="font-medium ${TEXT_BODY}">${t('analysis.rawData')}</span>
       ${chips}
     </div>
@@ -247,9 +288,9 @@ function renderVideoSeoLine(video) {
     `Tags: ${seo.tagsCount}`,
     `Categoria: ${categoryLabel}`
   ];
-  const chips = items.map((item) => `<span class="px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800">${escapeHtml(item)}</span>`).join('');
+  const chips = items.map((item) => `<span class="px-2 py-0.5 rounded bg-[var(--genfy-elevated)]">${escapeHtml(item)}</span>`).join('');
   return `
-    <div class="mt-1 ml-10 flex flex-wrap items-center gap-2 text-[11px] ${MUTED}">
+    <div class="mt-1 ml-10 flex flex-wrap items-center gap-2 text-xs ${MUTED}">
       <span class="font-medium ${TEXT_BODY}">${t('analysis.seoData')}</span>
       ${chips}
     </div>
@@ -263,7 +304,7 @@ export function renderEntitlementBanner(entry = {}) {
       return `<div id="genfy-entitlement-banner" class="p-3 rounded-xl border ${UI.border} text-xs ${MUTED}">Consultando seu plano...</div>`;
     }
     if (entry.status === 'error') {
-      return `<div id="genfy-entitlement-banner" class="p-3 rounded-xl border border-rose-200 dark:border-rose-800 text-xs ${UI.danger}">${escapeHtml(entry.error || 'Falha ao consultar o plano.')}</div>`;
+      return `<div id="genfy-entitlement-banner" class="p-3 rounded-xl border border-[var(--genfy-border)] text-xs ${UI.danger}">${escapeHtml(entry.error || 'Falha ao consultar o plano.')}</div>`;
     }
     return '';
   }
@@ -275,7 +316,7 @@ export function renderEntitlementBanner(entry = {}) {
     : `${data.remaining} de ${data.limit} análise(s) IA restante(s) neste mês`;
   const exhausted = !unlimited && data.remaining <= 0;
   const simulated = data.source === 'mock'
-    ? '<span class="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 text-[10px] font-semibold">SIMULADO</span>'
+    ? '<span class="ml-2 px-1.5 py-0.5 rounded bg-[var(--genfy-warning-soft)] text-[var(--genfy-warning)] text-xs font-semibold">SIMULADO</span>'
     : '';
   const message = exhausted
     ? 'Limite atingido. Assine o Pro para continuar analisando.'
@@ -283,7 +324,7 @@ export function renderEntitlementBanner(entry = {}) {
       ? escapeHtml(entry.error)
       : '';
   const borderClass = exhausted
-    ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20'
+    ? 'border-[var(--genfy-border)] bg-[var(--genfy-warning-soft)]'
     : UI.border;
 
   return `
@@ -291,7 +332,7 @@ export function renderEntitlementBanner(entry = {}) {
       <p class="text-xs ${TEXT_BODY}">
         <span class="font-semibold ${isPro ? UI.success : UI.primary}">Plano ${escapeHtml(data.label)}</span>${simulated} • ${quotaText}
       </p>
-      ${message ? `<p class="text-[11px] ${exhausted ? UI.warning : UI.danger}">${message}</p>` : ''}
+      ${message ? `<p class="text-xs ${exhausted ? UI.warning : UI.danger}">${message}</p>` : ''}
     </div>
   `;
 }
@@ -304,16 +345,16 @@ export function renderMockBackendPanel(entry = {}) {
   const limitText = data && data.limit === null ? '∞' : String(data ? data.limit : 5);
 
   return `
-    <div class="${CARD} p-4 space-y-3 border-amber-200 dark:border-amber-800">
-      <h4 class="text-sm font-semibold text-gray-900 dark:text-white">BACKEND SIMULADO — MODO DE TESTE</h4>
-      <p class="text-[11px] ${MUTED}">Plano atual: <strong class="${isPro ? UI.success : UI.primary}">${isPro ? 'Pro' : 'Gratuito'}</strong> • Uso: ${used}/${limitText} análise(s) neste mês</p>
+    <div class="${CARD} p-4 space-y-3 border-[var(--genfy-border)]">
+      <h4 class="text-sm font-semibold text-[var(--genfy-text)]">BACKEND SIMULADO — MODO DE TESTE</h4>
+      <p class="text-xs ${MUTED}">Plano atual: <strong class="${isPro ? UI.success : UI.primary}">${isPro ? 'Pro' : 'Gratuito'}</strong> • Uso: ${used}/${limitText} análise(s) neste mês</p>
       <div class="flex flex-wrap gap-2">
         <button type="button" id="btn-mock-plan-pro" class="${UI.buttonBase} ${isPro ? UI.buttonSecondary : UI.buttonPrimary} text-xs">Ativar Pro</button>
         <button type="button" id="btn-mock-plan-free" class="${UI.buttonBase} ${isPro ? UI.buttonPrimary : UI.buttonSecondary} text-xs">Voltar ao Gratuito</button>
         <button type="button" id="btn-mock-reset-usage" class="${UI.buttonBase} ${UI.buttonGhost} text-xs">Zerar contador</button>
         <button type="button" id="btn-mock-refund" class="${UI.buttonBase} ${UI.buttonGhost} text-xs">Simular reembolso</button>
       </div>
-      <p id="genfy-mock-status" class="text-[11px] ${MUTED}">As ações abaixo simulam o que o Paddle e o backend real fariam.</p>
+      <p id="genfy-mock-status" class="text-xs ${MUTED}">As ações abaixo simulam o que o Paddle e o backend real fariam.</p>
     </div>
   `;
 }
@@ -331,7 +372,7 @@ function renderMediaRow(video, idx, avg) {
   const gemini = (state.videoGemini && state.videoGemini[video.id]) || { open: false, status: 'idle', text: '', error: '' };
   const videoId = escapeHtml(video.id);
   const geminiBody = gemini.status === 'loading'
-    ? `<div class="flex items-center gap-2 text-xs ${MUTED}"><span class="inline-block w-3.5 h-3.5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>Analisando com o Gemini... pode levar alguns segundos.</div>`
+    ? `<div class="flex items-center gap-2 text-xs ${MUTED}"><span class="inline-block w-3.5 h-3.5 border-2 border-[var(--genfy-primary)] border-t-transparent rounded-full animate-spin"></span>Analisando com o Gemini... pode levar alguns segundos.</div>`
     : gemini.status === 'error'
       ? `<p class="text-xs ${UI.danger} whitespace-pre-line">${escapeHtml(gemini.error || 'Falha ao analisar com Gemini.')}</p>`
       : gemini.status === 'ready'
@@ -343,18 +384,18 @@ function renderMediaRow(video, idx, avg) {
       <div class="flex items-center gap-4">
         <span class="text-xs w-6 text-center font-semibold ${MUTED}">#${idx + 1}</span>
         <a href="https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}" target="_blank" rel="noopener noreferrer" class="flex-shrink-0">
-          <img src="${escapeHtml(video.thumbnail)}" alt="" class="w-20 h-12 rounded-lg object-cover bg-gray-100 dark:bg-gray-700" />
+          <img src="${escapeHtml(video.thumbnail)}" alt="" class="w-20 h-12 rounded-lg object-cover bg-[var(--genfy-elevated)]" />
         </a>
         <div class="min-w-0 flex-1">
-          <p class="text-sm font-semibold text-gray-900 dark:text-white truncate">${escapeHtml(video.title)}</p>
+          <p class="text-sm font-semibold text-[var(--genfy-text)] truncate">${escapeHtml(video.title)}</p>
           <p class="text-xs ${MUTED} mt-0.5">
             ${video.publishedAt ? formatDate(video.publishedAt) : ''} • ${formatNumber(safeViews(video))} visualizações
-            ${isShort ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 text-[10px] font-semibold">Short</span>' : ''}
+            ${isShort ? '<span class="ml-1 px-1.5 py-0.5 rounded bg-[var(--genfy-primary-soft)] text-[var(--genfy-primary)] text-xs font-semibold">Short</span>' : ''}
           </p>
         </div>
         <div class="flex flex-col items-end gap-2 flex-shrink-0">
           <span class="${UI.badgeBase} ${badgeColor} whitespace-nowrap">${escapeHtml(label.text)}</span>
-          <button type="button" data-gemini-video-toggle="${videoId}" class="text-[11px] text-indigo-600 dark:text-indigo-400 underline hover:no-underline">
+          <button type="button" data-gemini-video-toggle="${videoId}" class="text-xs text-[var(--genfy-primary)] underline hover:no-underline">
             ${gemini.open ? 'Ocultar análise' : (gemini.status === 'ready' ? 'Ver análise Gemini' : 'Analisar com Gemini')}
           </button>
         </div>
@@ -362,19 +403,19 @@ function renderMediaRow(video, idx, avg) {
       ${renderVideoDataLine(video)}
       ${renderVideoSeoLine(video)}
       ${gemini.open ? `
-        <div class="mt-2 ml-10 p-3 rounded-lg border ${UI.border} bg-gray-50 dark:bg-gray-800/50">
+        <div class="mt-2 ml-10 p-3 rounded-lg border ${UI.border} bg-[var(--genfy-elevated)]">
           <div class="flex items-center justify-between gap-2 mb-2">
-            <span class="text-[11px] font-medium ${MUTED}">Análise Gemini — ${escapeHtml(truncate(video.title, 48))}</span>
+            <span class="text-xs font-medium ${MUTED}">Análise Gemini — ${escapeHtml(truncate(video.title, 48))}</span>
             ${gemini.status === 'ready' || gemini.status === 'error'
-              ? `<button type="button" data-gemini-video-refresh="${videoId}" class="text-[11px] text-indigo-600 dark:text-indigo-400 underline">${gemini.status === 'error' ? 'Tentar novamente' : 'Reanalisar'}</button>`
+              ? `<button type="button" data-gemini-video-refresh="${videoId}" class="text-xs text-[var(--genfy-primary)] underline">${gemini.status === 'error' ? 'Tentar novamente' : 'Reanalisar'}</button>`
               : ''}
           </div>
           ${geminiBody}
           ${gemini.status === 'ready' ? `
             <div class="mt-3 flex flex-wrap justify-end gap-2">
-              <button type="button" data-export-analysis="${videoId}" class="${UI.buttonBase} ${UI.buttonSecondary} text-[11px]">CSV</button>
-              <button type="button" data-export-analysis-xls="${videoId}" title="Disponível no plano Pro" class="${UI.buttonBase} ${UI.buttonSecondary} text-[11px] ${planExportDisabled('xls')}">XLS</button>
-              <button type="button" data-export-analysis-pdf="${videoId}" title="Disponível no plano Pro" class="${UI.buttonBase} ${UI.buttonSecondary} text-[11px] ${planExportDisabled('pdf')}">PDF</button>
+              <button type="button" data-export-analysis="${videoId}" class="${UI.buttonBase} ${UI.buttonSecondary} text-xs">CSV</button>
+              <button type="button" data-export-analysis-xls="${videoId}" title="Disponível no plano Pro" class="${UI.buttonBase} ${UI.buttonSecondary} text-xs ${planExportDisabled('xls')}">XLS</button>
+              <button type="button" data-export-analysis-pdf="${videoId}" title="Disponível no plano Pro" class="${UI.buttonBase} ${UI.buttonSecondary} text-xs ${planExportDisabled('pdf')}">PDF</button>
             </div>
           ` : ''}
         </div>
@@ -417,12 +458,12 @@ function renderCommentItem(comment) {
   return `
     <div class="py-2 border-b ${UI.divider} last:border-0">
       <div class="flex flex-wrap items-center gap-2">
-        <img src="${escapeHtml(comment.authorAvatar || '')}" alt="" class="w-6 h-6 rounded-full bg-gray-200 dark:bg-gray-700" />
-        <span class="text-xs font-semibold text-gray-900 dark:text-white">${escapeHtml(comment.author || 'Usuário')}</span>
-        ${comment.isReply ? '<span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200 text-[10px] font-semibold">Resposta</span>' : ''}
-        ${date ? `<span class="text-[11px] ${MUTED}">${date}</span>` : ''}
-        ${likes ? `<span class="text-[11px] ${MUTED}">${formatNumber(likes)} curtidas</span>` : ''}
-        ${replies && !comment.isReply ? `<span class="text-[11px] ${MUTED}">${formatNumber(replies)} resposta(s)</span>` : ''}
+        <img src="${escapeHtml(comment.authorAvatar || '')}" alt="" class="w-6 h-6 rounded-full bg-[var(--genfy-border-soft)]" />
+        <span class="text-xs font-semibold text-[var(--genfy-text)]">${escapeHtml(comment.author || 'Usuário')}</span>
+        ${comment.isReply ? '<span class="px-1.5 py-0.5 rounded bg-[var(--genfy-elevated)] text-[var(--genfy-text-body)] text-xs font-semibold">Resposta</span>' : ''}
+        ${date ? `<span class="text-xs ${MUTED}">${date}</span>` : ''}
+        ${likes ? `<span class="text-xs ${MUTED}">${formatNumber(likes)} curtidas</span>` : ''}
+        ${replies && !comment.isReply ? `<span class="text-xs ${MUTED}">${formatNumber(replies)} resposta(s)</span>` : ''}
       </div>
       <p class="text-sm ${TEXT_BODY} whitespace-pre-line mt-1">${escapeHtml(comment.text || '')}</p>
     </div>
@@ -433,11 +474,11 @@ function renderCommentVideoGroup(group) {
   const total = group.comments.length;
   const preview = group.comments.slice(0, 5);
   const kindBadge = group.videoIsShort
-    ? '<span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300 text-[10px] font-semibold">Short</span>'
-    : '<span class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200 text-[10px] font-semibold">Vídeo</span>';
+    ? '<span class="px-1.5 py-0.5 rounded bg-[var(--genfy-primary-soft)] text-[var(--genfy-primary)] text-xs font-semibold">Short</span>'
+    : '<span class="px-1.5 py-0.5 rounded bg-[var(--genfy-elevated)] text-[var(--genfy-text-body)] text-xs font-semibold">Vídeo</span>';
   const videoUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(group.videoId)}`;
   const thumbnail = group.videoThumbnail
-    ? `<a href="${videoUrl}" target="_blank" rel="noopener noreferrer" class="flex-shrink-0"><img src="${escapeHtml(group.videoThumbnail)}" alt="" class="w-20 h-12 rounded-lg object-cover bg-gray-100 dark:bg-gray-700" /></a>`
+    ? `<a href="${videoUrl}" target="_blank" rel="noopener noreferrer" class="flex-shrink-0"><img src="${escapeHtml(group.videoThumbnail)}" alt="" class="w-20 h-12 rounded-lg object-cover bg-[var(--genfy-elevated)]" /></a>`
     : '';
 
   return `
@@ -445,8 +486,8 @@ function renderCommentVideoGroup(group) {
       <div class="flex items-start gap-3">
         ${thumbnail}
         <div class="min-w-0 flex-1">
-          <a href="${videoUrl}" target="_blank" rel="noopener noreferrer" class="block text-sm font-semibold text-gray-900 dark:text-white truncate">${escapeHtml(group.videoTitle || 'Vídeo')}</a>
-          <p class="text-[11px] ${MUTED} mt-0.5">
+          <a href="${videoUrl}" target="_blank" rel="noopener noreferrer" class="block text-sm font-semibold text-[var(--genfy-text)] truncate">${escapeHtml(group.videoTitle || 'Vídeo')}</a>
+          <p class="text-xs ${MUTED} mt-0.5">
             ${group.videoPublishedAt ? formatDate(group.videoPublishedAt) : 'data indisponível'} • ${formatNumber(total)} comentário(s) ${kindBadge}
           </p>
         </div>
@@ -481,11 +522,11 @@ function renderCommentsModal() {
   return `
     <div id="genfy-comments-modal" class="fixed inset-0 z-50 ${modal.open ? 'flex' : 'hidden'} items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="genfy-comments-modal-title">
       <div id="genfy-comments-modal-backdrop" class="absolute inset-0 bg-black/60"></div>
-      <div class="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl bg-white dark:bg-gray-800 shadow-xl border ${UI.border}">
-        <div class="sticky top-0 flex items-center justify-between gap-3 px-5 py-4 bg-white dark:bg-gray-800 border-b ${UI.divider}">
+      <div class="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl bg-[var(--genfy-surface)] shadow-xl border ${UI.border}">
+        <div class="sticky top-0 flex items-center justify-between gap-3 px-5 py-4 bg-[var(--genfy-surface)] border-b ${UI.divider}">
           <div class="min-w-0">
-            <h3 id="genfy-comments-modal-title" class="text-base font-bold text-gray-900 dark:text-white truncate">Comentários do vídeo</h3>
-            <p class="text-[11px] ${MUTED} truncate">${escapeHtml(truncate((group && group.videoTitle) || '', 70))}</p>
+            <h3 id="genfy-comments-modal-title" class="text-base font-bold text-[var(--genfy-text)] truncate">Comentários do vídeo</h3>
+            <p class="text-xs ${MUTED} truncate">${escapeHtml(truncate((group && group.videoTitle) || '', 70))}</p>
           </div>
           <button type="button" id="genfy-comments-modal-close" class="${UI.buttonGhost} text-xs">Fechar</button>
         </div>
@@ -499,18 +540,18 @@ function renderCommentsPanel() {
   const order = state.commentsSort || 'newest';
   const tabs = `
     <div class="flex flex-wrap items-center gap-2 mb-3">
-      <div class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden text-xs bg-white dark:bg-gray-800">
+      <div class="flex rounded-lg border border-[var(--genfy-border)] overflow-hidden text-xs bg-[var(--genfy-surface)]">
         <button type="button" data-comments-sort="newest" class="${UI.buttonPill} ${order === 'newest' ? UI.buttonPillActive : UI.buttonPillIdle}">Mais novos</button>
         <button type="button" data-comments-sort="most" class="${UI.buttonPill} ${order === 'most' ? UI.buttonPillActive : UI.buttonPillIdle}">Mais comentados</button>
       </div>
       <button type="button" id="btn-load-comments" class="${UI.buttonSecondary} text-xs">${state.commentsStatus === 'ready' ? 'Atualizar comentários' : 'Carregar comentários'}</button>
-      ${state.commentsLoadedAt ? `<span class="text-[11px] ${MUTED}">Atualizado ${escapeHtml(formatRelativeTime(state.commentsLoadedAt))}</span>` : ''}
+      ${state.commentsLoadedAt ? `<span class="text-xs ${MUTED}">Atualizado ${escapeHtml(formatRelativeTime(state.commentsLoadedAt))}</span>` : ''}
     </div>
   `;
 
   let body = '';
   if (state.commentsStatus === 'loading') {
-    body = `<div class="flex items-center gap-2 text-sm ${MUTED}"><span class="inline-block w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>Carregando comentários de todos os vídeos...</div>`;
+    body = `<div class="flex items-center gap-2 text-sm ${MUTED}"><span class="inline-block w-4 h-4 border-2 border-[var(--genfy-primary)] border-t-transparent rounded-full animate-spin"></span>Carregando comentários de todos os vídeos...</div>`;
   } else if (state.commentsStatus === 'error' && !state.comments.length) {
     body = `<p class="text-sm ${UI.danger}">${escapeHtml(state.commentsError || 'Não foi possível carregar comentários.')}</p>`;
   } else if (state.commentsStatus !== 'ready' || !state.comments.length) {
@@ -542,7 +583,7 @@ function renderAiAnalysisCard(videos, perf) {
   const shorts = videos.filter(isShortVideo);
   const tab = state.contentTab || 'videos';
   const tabBtn = (key, label, count) => `
-    <button type="button" data-content-tab="${key}" class="px-3 py-2 text-sm font-medium border-b-2 transition-colors ${tab === key ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' : `border-transparent ${MUTED} hover:text-gray-900 dark:hover:text-white`}">
+    <button type="button" data-content-tab="${key}" class="px-3 py-2 text-sm font-medium border-b-2 transition-colors ${tab === key ? 'border-[var(--genfy-primary)] text-[var(--genfy-primary)]' : `border-transparent ${MUTED} hover:text-[var(--genfy-text)]`}">
       ${label} <span class="ml-1 text-xs ${MUTED}">(${count})</span>
     </button>
   `;
@@ -561,7 +602,7 @@ function renderAiAnalysisCard(videos, perf) {
   return `
     <div class="${CARD} p-6">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h4 class="text-sm font-semibold text-gray-900 dark:text-white">${t('analysis.heading')}</h4>
+        <h4 class="text-sm font-semibold text-[var(--genfy-text)]">${t('analysis.heading')}</h4>
         <div class="flex flex-wrap items-center gap-2">
           <input id="genfy-content-search" type="search" placeholder="Buscar por título..." value="${escapeHtml(searchValue)}" class="${UI.input}" />
           <select id="genfy-content-sort" class="${UI.input} text-xs">
@@ -588,7 +629,7 @@ function renderAiAnalysisCard(videos, perf) {
 export function renderChannelModalBody() {
   const report = state.channelGemini || {};
   if (report.status === 'loading') {
-    return `<div class="flex items-center gap-2 text-sm ${MUTED}"><span class="inline-block w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></span>Analisando o canal com o Gemini... pode levar alguns segundos.</div>`;
+    return `<div class="flex items-center gap-2 text-sm ${MUTED}"><span class="inline-block w-4 h-4 border-2 border-[var(--genfy-primary)] border-t-transparent rounded-full animate-spin"></span>Analisando o canal com o Gemini... pode levar alguns segundos.</div>`;
   }
   if (report.status === 'error') {
     return `<p class="text-sm ${UI.danger} whitespace-pre-line">${escapeHtml(report.error || 'Falha ao analisar o canal com Gemini.')}</p>`;
@@ -607,16 +648,16 @@ function renderChannelModal() {
   return `
     <div id="genfy-channel-ai-modal" class="fixed inset-0 z-50 ${report.open ? 'flex' : 'hidden'} items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="genfy-channel-ai-title">
       <div id="genfy-channel-ai-backdrop" class="absolute inset-0 bg-black/60"></div>
-      <div class="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl bg-white dark:bg-gray-800 shadow-xl border ${UI.border}">
-        <div class="sticky top-0 flex items-center justify-between gap-3 px-5 py-4 bg-white dark:bg-gray-800 border-b ${UI.divider}">
+      <div class="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-xl bg-[var(--genfy-surface)] shadow-xl border ${UI.border}">
+        <div class="sticky top-0 flex items-center justify-between gap-3 px-5 py-4 bg-[var(--genfy-surface)] border-b ${UI.divider}">
           <div>
-            <h3 id="genfy-channel-ai-title" class="text-base font-bold text-gray-900 dark:text-white">${t('analysis.channelModal')}</h3>
-            <p class="text-[11px] ${MUTED}">Análise sob demanda, feita com os dados já carregados no dashboard.</p>
+            <h3 id="genfy-channel-ai-title" class="text-base font-bold text-[var(--genfy-text)]">${t('analysis.channelModal')}</h3>
+            <p class="text-xs ${MUTED}">Análise sob demanda, feita com os dados já carregados no dashboard.</p>
           </div>
           <button type="button" id="genfy-channel-ai-close" class="${UI.buttonGhost} text-xs">Fechar</button>
         </div>
         <div id="genfy-channel-ai-body" class="p-5">${renderChannelModalBody()}</div>
-        <div class="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 px-5 py-3 bg-white dark:bg-gray-800 border-t ${UI.divider}">
+        <div class="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 px-5 py-3 bg-[var(--genfy-surface)] border-t ${UI.divider}">
           <button type="button" id="btn-reanalyze-channel" class="${UI.buttonGhost} text-xs">Reanalisar</button>
           <button type="button" id="btn-export-channel-xls" title="Disponível no plano Pro" class="${UI.buttonBase} ${UI.buttonSecondary} text-xs ${xlsDisabled}">Exportar XLS</button>
           <button type="button" id="btn-export-channel-pdf" title="Disponível no plano Pro" class="${UI.buttonBase} ${UI.buttonSecondary} text-xs ${pdfDisabled}">Exportar PDF</button>
@@ -667,9 +708,9 @@ export function renderTopContent(videos, perf) {
     return `
       <div class="flex items-center gap-4 py-3 border-b ${UI.divider} last:border-0">
         <span class="text-sm font-bold w-6 text-center ${MUTED}">${idx + 1}</span>
-        <img src="${escapeHtml(v.thumbnail)}" alt="" class="w-24 h-14 rounded-lg object-cover bg-gray-100 dark:bg-gray-700 flex-shrink-0" />
+        <img src="${escapeHtml(v.thumbnail)}" alt="" class="w-24 h-14 rounded-lg object-cover bg-[var(--genfy-elevated)] flex-shrink-0" />
         <div class="flex-1 min-w-0">
-          <p class="text-sm font-semibold text-gray-900 dark:text-white truncate">${escapeHtml(v.title)}</p>
+          <p class="text-sm font-semibold text-[var(--genfy-text)] truncate">${escapeHtml(v.title)}</p>
           <p class="text-xs ${MUTED} mt-1 mb-2">${v.publishedAt ? formatDate(v.publishedAt) : ''} • ${formatNumber(safeViews(v))} views • ${escapeHtml(label.text)}</p>
           <div class="${PROGRESS_TRACK}">
             <div class="${PROGRESS_FILL}" style="width:${pct}%"></div>
@@ -690,7 +731,7 @@ export function renderContentOpportunities(topics) {
   const cards = topics.map((topic) => `
     <div class="${CARD} p-5 hover:shadow-md transition-shadow">
       <div class="flex items-center justify-between mb-2">
-        <h4 class="font-semibold text-gray-900 dark:text-white">"${escapeHtml(topic.word)}"</h4>
+        <h4 class="font-semibold text-[var(--genfy-text)]">"${escapeHtml(topic.word)}"</h4>
         ${CALC_BADGE}
       </div>
       <p class="text-sm ${TEXT_BODY}">${topic.count} vídeo(s) • média de ${formatNumber(topic.avgViews)} visualizações</p>
@@ -701,8 +742,8 @@ export function renderContentOpportunities(topics) {
   return `
     <div class="space-y-3">
       <div>
-        <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Oportunidades de conteúdo</h4>
-        <p class="text-[11px] ${MUTED} mt-0.5">Análise heurística baseada nos títulos dos vídeos.</p>
+        <h4 class="text-sm font-semibold text-[var(--genfy-text)]">Oportunidades de conteúdo</h4>
+        <p class="text-xs ${MUTED} mt-0.5">Análise heurística baseada nos títulos dos vídeos.</p>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">${cards}</div>
     </div>
@@ -725,7 +766,7 @@ function audienceBars(items) {
   return `<div class="space-y-3.5">${items.map((i) => `
     <div>
       <div class="flex items-center justify-between text-xs gap-2">
-        <span class="text-gray-700 dark:text-gray-200 font-medium truncate">${escapeHtml(i.label)}</span>
+        <span class="text-[var(--genfy-text-body)] font-medium truncate">${escapeHtml(i.label)}</span>
         <span class="${MUTED} whitespace-nowrap font-medium">${escapeHtml(i.text)}</span>
       </div>
       <div class="${PROGRESS_TRACK} mt-1.5">
@@ -743,7 +784,7 @@ function audienceCard(title, sec, renderOk) {
   else if (sec.status === AUDIENCE_STATUS.ERROR) body = audienceNote(sec.message || AUDIENCE_MSG.error, 'error');
   else body = audienceNote(sec.message || AUDIENCE_MSG.empty);
 
-  return `<div class="${CARD} p-5 space-y-3"><p class="text-sm font-semibold text-gray-900 dark:text-white">${escapeHtml(title)}</p>${body}</div>`;
+  return `<div class="${CARD} p-5 space-y-3"><p class="text-sm font-semibold text-[var(--genfy-text)]">${escapeHtml(title)}</p>${body}</div>`;
 }
 
 function renderAudienceBestDay(sec) {
@@ -754,11 +795,11 @@ function renderAudienceBestDay(sec) {
   } else {
     const max = Math.max(...sec.items.map((i) => i.avgViews), 1);
     body = `
-      <p class="text-sm ${TEXT_BODY}">Dia da semana com mais visualizações: <strong class="text-gray-900 dark:text-white">${escapeHtml(sec.best.label)}</strong> (média de ${formatNumber(sec.best.avgViews)} views).</p>
+      <p class="text-sm ${TEXT_BODY}">Dia da semana com mais visualizações: <strong class="text-[var(--genfy-text)]">${escapeHtml(sec.best.label)}</strong> (média de ${formatNumber(sec.best.avgViews)} views).</p>
       ${audienceBars(sec.items.map((i) => ({ label: i.index === sec.best.index ? `${i.label} ★` : i.label, text: `${formatNumber(i.avgViews)} views/dia`, percent: (i.avgViews / max) * 100 })))}
-      <p class="text-[11px] ${MUTED} mt-2">Análise estatística baseada no histórico do período (${sec.totalDays} dias).</p>`;
+      <p class="text-xs ${MUTED} mt-2">Análise estatística baseada no histórico do período (${sec.totalDays} dias).</p>`;
   }
-  return `<div class="${CARD} p-5 space-y-3"><div class="flex items-center justify-between"><p class="text-sm font-semibold text-gray-900 dark:text-white">Quando seu público assiste</p>${CALC_BADGE}</div>${body}</div>`;
+  return `<div class="${CARD} p-5 space-y-3"><div class="flex items-center justify-between"><p class="text-sm font-semibold text-[var(--genfy-text)]">Quando seu público assiste</p>${CALC_BADGE}</div>${body}</div>`;
 }
 
 function renderEngagementCard() {
@@ -789,8 +830,8 @@ function renderEngagementCard() {
       const max = Math.max(...buckets.map((b) => b.interactions), 1);
       const metric = (label, value) => `
         <div class="${CARD} p-3">
-          <p class="text-[10px] ${MUTED} font-medium">${label}</p>
-          <p class="text-base font-bold text-gray-900 dark:text-white mt-1">${value}</p>
+          <p class="text-xs ${MUTED} font-medium">${label}</p>
+          <p class="text-base font-bold text-[var(--genfy-text)] mt-1">${value}</p>
         </div>
       `;
       body = `
@@ -806,7 +847,7 @@ function renderEngagementCard() {
           text: `${formatNumber(b.interactions)} interações • ${formatPercent(b.rate)}`,
           percent: (b.interactions / max) * 100
         })))}
-        <p class="text-[11px] ${MUTED}">Interações = curtidas + comentários + compartilhamentos. Dados do Analytics com atraso de 48–72h.</p>
+        <p class="text-xs ${MUTED}">Interações = curtidas + comentários + compartilhamentos. Dados do Analytics com atraso de 48–72h.</p>
       `;
     }
   }
@@ -815,10 +856,10 @@ function renderEngagementCard() {
     <div class="${CARD} p-6 space-y-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Engajamento por período</h4>
-          <p class="text-[11px] ${MUTED} mt-1">Curtidas, comentários e compartilhamentos do canal, agrupados por dia, semana ou mês.</p>
+          <h4 class="text-sm font-semibold text-[var(--genfy-text)]">Engajamento por período</h4>
+          <p class="text-xs ${MUTED} mt-1">Curtidas, comentários e compartilhamentos do canal, agrupados por dia, semana ou mês.</p>
         </div>
-        <div class="flex flex-wrap rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden text-xs bg-white dark:bg-gray-800" role="group" aria-label="Granularidade do engajamento">
+        <div class="flex flex-wrap rounded-lg border border-[var(--genfy-border)] overflow-hidden text-xs bg-[var(--genfy-surface)]" role="group" aria-label="Granularidade do engajamento">
           ${buttons}
         </div>
       </div>
@@ -835,7 +876,7 @@ export function renderAudience() {
   if (!isCurrent) {
     return section('audience', t('section.audience'), subtitleDefault, `
       <div class="${CARD} p-6 flex items-center gap-3" aria-busy="true">
-        <span class="inline-block w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
+        <span class="inline-block w-4 h-4 border-2 border-[var(--genfy-primary)] border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
         <span class="text-sm ${TEXT_BODY} font-medium">${AUDIENCE_MSG.loading}</span>
       </div>
     `);
@@ -887,7 +928,7 @@ export function renderBestTimes(bestDay, bestTime, bestCombo, sampleSize) {
       const intensity = combo ? Math.min(1, combo.avg / (bestCombo.best.avg || 1)) : 0;
       const bg = combo ? `rgba(16, 185, 129, ${0.1 + intensity * 0.7})` : 'transparent';
       return `<td class="w-16 h-10 text-center align-middle border ${UI.divider} rounded-sm" style="background:${bg}" title="${combo ? formatNumber(combo.avg) + ' views médias' : 'Sem dados'}">
-        <span class="text-[10px] font-semibold ${combo && intensity > 0.5 ? 'text-white' : MUTED}">${combo ? formatNumber(combo.avg) : '—'}</span>
+        <span class="text-xs font-semibold ${combo && intensity > 0.5 ? 'text-white' : MUTED}">${combo ? formatNumber(combo.avg) : '—'}</span>
       </td>`;
     }).join('');
     return `<tr><td class="text-xs font-semibold ${MUTED} pr-3 text-right">${dayLabel}</td>${cells}</tr>`;
@@ -895,13 +936,13 @@ export function renderBestTimes(bestDay, bestTime, bestCombo, sampleSize) {
 
   return section('times', t('section.times'), 'Baseado na data e hora de publicação dos vídeos analisados.', `
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium mb-1">Melhor dia da semana</p><p class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(bestDay.best.label)}</p><p class="text-xs ${MUTED} mt-1">Média: ${formatNumber(bestDay.best.avg)} views</p></div>
-      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium mb-1">Melhor horário</p><p class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(bestTime.best.label)} (${escapeHtml(bestTime.best.range)})</p><p class="text-xs ${MUTED} mt-1">Média: ${formatNumber(bestTime.best.avg)} views</p></div>
-      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium mb-1">Pior combinação</p><p class="text-xl font-bold text-gray-900 dark:text-white">${escapeHtml(bestCombo.worst.dayLabel)} • ${escapeHtml(bestCombo.worst.blockLabel)}</p><p class="text-xs ${MUTED} mt-1">Média: ${formatNumber(bestCombo.worst.avg)} views</p></div>
+      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium mb-1">Melhor dia da semana</p><p class="text-xl font-bold text-[var(--genfy-text)]">${escapeHtml(bestDay.best.label)}</p><p class="text-xs ${MUTED} mt-1">Média: ${formatNumber(bestDay.best.avg)} views</p></div>
+      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium mb-1">Melhor horário</p><p class="text-xl font-bold text-[var(--genfy-text)]">${escapeHtml(bestTime.best.label)} (${escapeHtml(bestTime.best.range)})</p><p class="text-xs ${MUTED} mt-1">Média: ${formatNumber(bestTime.best.avg)} views</p></div>
+      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium mb-1">Pior combinação</p><p class="text-xl font-bold text-[var(--genfy-text)]">${escapeHtml(bestCombo.worst.dayLabel)} • ${escapeHtml(bestCombo.worst.blockLabel)}</p><p class="text-xs ${MUTED} mt-1">Média: ${formatNumber(bestCombo.worst.avg)} views</p></div>
     </div>
     <div class="${CARD} p-6 overflow-x-auto">
-      <div class="flex items-center justify-between mb-4"><h4 class="text-sm font-semibold text-gray-900 dark:text-white">Heatmap de horários</h4>${CALC_BADGE}</div>
-      <table class="border-collapse"><thead><tr><td></td>${HOUR_BLOCKS.map((b) => `<td class="text-[10px] ${MUTED} font-semibold text-center px-1 pb-2">${escapeHtml(b.label)}</td>`).join('')}</tr></thead><tbody>${heatmapRows}</tbody></table>
+      <div class="flex items-center justify-between mb-4"><h4 class="text-sm font-semibold text-[var(--genfy-text)]">Heatmap de horários</h4>${CALC_BADGE}</div>
+      <table class="border-collapse"><thead><tr><td></td>${HOUR_BLOCKS.map((b) => `<td class="text-xs ${MUTED} font-semibold text-center px-1 pb-2">${escapeHtml(b.label)}</td>`).join('')}</tr></thead><tbody>${heatmapRows}</tbody></table>
     </div>
   `);
 }
@@ -912,68 +953,27 @@ export function renderRecommendedSchedule(calendar) {
   }
 
   const confColor = {
-    Alta: 'text-emerald-600 dark:text-emerald-400 font-semibold',
-    Média: 'text-amber-600 dark:text-amber-400 font-medium',
+    Alta: 'text-[var(--genfy-success)] font-semibold',
+    Média: 'text-[var(--genfy-warning)] font-medium',
     Baixa: MUTED
   };
 
   const cards = calendar.map((day) => `
     <div class="${CARD} p-4 hover:shadow-md transition-shadow">
-      <p class="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wide">${escapeHtml(day.weekdayLabel)}</p>
+      <p class="text-xs font-bold text-[var(--genfy-text)] uppercase tracking-wide">${escapeHtml(day.weekdayLabel)}</p>
       <p class="text-xs ${MUTED} mt-0.5">${day.date.toLocaleDateString('pt-BR')}</p>
       <p class="text-sm font-semibold ${UI.primary} mt-3">${escapeHtml(day.suggestedTime)}</p>
       ${day.theme ? `<p class="text-xs ${TEXT_BODY} mt-1.5">Tema: "<span class="font-medium">${escapeHtml(day.theme)}</span>"</p>` : ''}
-      <p class="text-[11px] mt-3 ${confColor[day.confidence] || MUTED}">Confiança: ${escapeHtml(day.confidence)}</p>
+      <p class="text-xs mt-3 ${confColor[day.confidence] || MUTED}">Confiança: ${escapeHtml(day.confidence)}</p>
     </div>
   `).join('');
 
-  return `<div class="space-y-3"><div class="flex items-center justify-between"><h4 class="text-sm font-semibold text-gray-900 dark:text-white">Calendário recomendado</h4>${CALC_BADGE}</div><div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">${cards}</div></div>`;
+  return `<div class="space-y-3"><div class="flex items-center justify-between"><h4 class="text-sm font-semibold text-[var(--genfy-text)]">Calendário recomendado</h4>${CALC_BADGE}</div><div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">${cards}</div></div>`;
 }
 
 export function renderScheduler() {
   return section('schedule', 'Publicação no YouTube', 'Envie e agende vídeos diretamente do navegador para o YouTube.', `
     <div id="genfy-publication-root"></div>
-  `);
-}
-
-export function renderIdeaGenerator(topics) {
-  const ideas = generateVideoIdeas(topics);
-  const ideaCards = ideas.map((idea) => `
-    <div class="${CARD} p-4 border-l-4 border-indigo-500 hover:shadow-md transition-shadow">
-      <h4 class="text-sm font-bold text-gray-900 dark:text-white leading-snug mb-2">${escapeHtml(idea.title)}</h4>
-      <p class="text-xs ${MUTED}">Baseado no tema de alto desempenho: <strong class="text-gray-700 dark:text-gray-300">"${escapeHtml(idea.basedOn)}"</strong></p>
-    </div>
-  `).join('');
-
-  return section('ideas', t('section.ideas'), 'Sugestões de títulos baseadas nos temas que mais funcionam no seu canal.', `
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${ideaCards}</div>
-    <p class="text-[11px] ${MUTED} mt-4">Clique em "+ Agendar" para enviar esta ideia diretamente para o seu Agendador de Conteúdo.</p>
-  `);
-}
-
-export function renderChecklist() {
-  const checklistHtml = CHECKLIST_ITEMS.map((item) => `
-    <label class="flex items-start gap-3 p-3.5 rounded-xl border ${UI.border} hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer transition-colors">
-      <input type="checkbox" class="genfy-checklist-item w-5 h-5 mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500 dark:bg-gray-700 dark:border-gray-600" data-key="${item.key}" ${state.checklist[item.key] ? 'checked' : ''} />
-      <span class="text-sm ${TEXT_BODY} leading-snug">${escapeHtml(item.label)}</span>
-    </label>
-  `).join('');
-
-  const completedCount = Object.values(state.checklist).filter(Boolean).length;
-  const progress = Math.round((completedCount / CHECKLIST_ITEMS.length) * 100);
-
-  return section('checklist', t('section.checklist'), 'Garanta que nenhum detalhe importante seja esquecido antes de publicar.', `
-    <div class="${CARD} p-6">
-      <div class="flex items-center justify-between mb-4">
-        <h4 class="text-sm font-semibold text-gray-900 dark:text-white">Progresso do Vídeo Atual</h4>
-        <span id="checklist-progress-label" class="text-sm font-bold ${progress === 100 ? UI.success : UI.primary}">${progress}% Completo</span>
-      </div>
-      <div class="${PROGRESS_TRACK} mb-6">
-        <div id="checklist-progress-fill" class="${PROGRESS_FILL}" style="width:${progress}%"></div>
-      </div>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${checklistHtml}</div>
-      <button id="btn-reset-checklist" class="${UI.buttonBase} ${UI.buttonGhost} text-xs mt-6">Reiniciar Checklist</button>
-    </div>
   `);
 }
 
@@ -991,8 +991,8 @@ export function renderInsights(insights, recommendations) {
 
   const recsBlock = recommendations.length > 0
     ? `<div class="space-y-3 mt-6">
-        <h4 class="text-sm font-semibold text-gray-900 dark:text-white">O que publicar agora?</h4>
-        ${recommendations.map((text) => `<div class="${CARD} p-4 border-l-4 border-emerald-500"><p class="text-sm ${TEXT_BODY} leading-relaxed">${escapeHtml(text)}</p></div>`).join('')}
+        <h4 class="text-sm font-semibold text-[var(--genfy-text)]">O que publicar agora?</h4>
+        ${recommendations.map((text) => `<div class="${CARD} p-4 border-l-4 border-[var(--genfy-success)]"><p class="text-sm ${TEXT_BODY} leading-relaxed">${escapeHtml(text)}</p></div>`).join('')}
       </div>`
     : '';
 
@@ -1013,18 +1013,18 @@ export function renderTrends(trend, videos) {
   const line = sortedByDate.map((v) => {
     const pct = Math.max(2, Math.round((safeViews(v) / maxViews) * 100));
     return `<div class="flex-1 flex items-end group relative" title="${escapeHtml(v.title)}: ${formatNumber(safeViews(v))} views">
-      <div class="w-full bg-emerald-500 dark:bg-emerald-400 rounded-t-sm transition-all duration-300 group-hover:bg-emerald-600 dark:group-hover:bg-emerald-300" style="height:${pct}%; min-height:4px;"></div>
+      <div class="w-full bg-[var(--genfy-success)] rounded-t-sm transition-all duration-300 group-hover:opacity-90" style="height:${pct}%; min-height:4px;"></div>
     </div>`;
   }).join('');
 
   return section('trends', t('section.trends'), null, `
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium">Média — vídeos mais antigos (${trend.olderCount})</p><p class="text-xl font-bold text-gray-900 dark:text-white mt-1">${formatNumber(trend.avgOld)}</p></div>
-      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium">Média — vídeos mais recentes (${trend.newerCount})</p><p class="text-xl font-bold text-gray-900 dark:text-white mt-1">${formatNumber(trend.avgNew)}</p></div>
+      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium">Média — vídeos mais antigos (${trend.olderCount})</p><p class="text-xl font-bold text-[var(--genfy-text)] mt-1">${formatNumber(trend.avgOld)}</p></div>
+      <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium">Média — vídeos mais recentes (${trend.newerCount})</p><p class="text-xl font-bold text-[var(--genfy-text)] mt-1">${formatNumber(trend.avgNew)}</p></div>
       <div class="${CARD} p-5"><p class="text-xs ${MUTED} font-medium">Variação</p><p class="text-xl font-bold ${diffColor} mt-1">${diffText}</p></div>
     </div>
     <div class="${CARD} p-6">
-      <div class="flex items-center justify-between mb-4"><h4 class="text-sm font-semibold text-gray-900 dark:text-white">Evolução das visualizações</h4>${CALC_BADGE}</div>
+      <div class="flex items-center justify-between mb-4"><h4 class="text-sm font-semibold text-[var(--genfy-text)]">Evolução das visualizações</h4>${CALC_BADGE}</div>
       <div class="flex items-end gap-1 h-32 pt-4 border-b ${UI.divider}">${line}</div>
     </div>
   `);
@@ -1043,21 +1043,21 @@ function trendingCard(video) {
   const thumbnail = escapeHtml(video.thumbnail);
   return `
     <article class="${CARD} overflow-hidden flex flex-col">
-      <a href="${url}" target="_blank" rel="noopener noreferrer" class="block bg-gray-100 dark:bg-gray-700">
+      <a href="${url}" target="_blank" rel="noopener noreferrer" class="block bg-[var(--genfy-elevated)]">
         <img src="${thumbnail}" alt="" loading="lazy" class="w-full aspect-video object-cover" />
       </a>
       <div class="p-4 flex-1 flex flex-col gap-3">
         <div class="flex items-start justify-between gap-2">
-          <a href="${url}" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold text-gray-900 dark:text-white hover:underline line-clamp-2">${escapeHtml(video.title)}</a>
-          <span class="flex-shrink-0 text-[11px] font-bold rounded-full px-2 py-0.5 bg-indigo-50 dark:bg-indigo-900/40 ${UI.primary}" title="Score heurístico GENFY (velocidade + engajamento)">★ ${video.score}</span>
+          <a href="${url}" target="_blank" rel="noopener noreferrer" class="text-sm font-semibold text-[var(--genfy-text)] hover:underline line-clamp-2">${escapeHtml(video.title)}</a>
+          <span class="flex-shrink-0 text-xs font-bold rounded-full px-2 py-0.5 bg-[var(--genfy-primary-soft)] ${UI.primary}" title="Score heurístico GENFY (velocidade + engajamento)">★ ${video.score}</span>
         </div>
         <p class="text-xs ${MUTED}">${escapeHtml(video.channelTitle)}</p>
         <div class="grid grid-cols-3 gap-2">
-          <div><p class="text-[10px] ${MUTED} font-medium">Views</p><p class="text-xs font-semibold text-gray-900 dark:text-white">${formatNumber(video.viewCount)}</p></div>
-          <div><p class="text-[10px] ${MUTED} font-medium">Views/hora</p><p class="text-xs font-semibold text-gray-900 dark:text-white">${formatDecimal(video.viewsPerHour, 0)}</p></div>
-          <div><p class="text-[10px] ${MUTED} font-medium">Engajamento</p><p class="text-xs font-semibold text-gray-900 dark:text-white">${formatPercent(video.engagementRate)}</p></div>
+          <div><p class="text-xs ${MUTED} font-medium">Views</p><p class="text-xs font-semibold text-[var(--genfy-text)]">${formatNumber(video.viewCount)}</p></div>
+          <div><p class="text-xs ${MUTED} font-medium">Views/hora</p><p class="text-xs font-semibold text-[var(--genfy-text)]">${formatDecimal(video.viewsPerHour, 0)}</p></div>
+          <div><p class="text-xs ${MUTED} font-medium">Engajamento</p><p class="text-xs font-semibold text-[var(--genfy-text)]">${formatPercent(video.engagementRate)}</p></div>
         </div>
-        <p class="text-[11px] ${MUTED} mt-auto">${escapeHtml(trendingPublishedLabel(video.publishedAt))}</p>
+        <p class="text-xs ${MUTED} mt-auto">${escapeHtml(trendingPublishedLabel(video.publishedAt))}</p>
       </div>
     </article>
   `;
@@ -1068,7 +1068,7 @@ function renderTrendingBody() {
   if (tr.status === 'idle' || tr.status === 'loading') {
     return `
       <div class="${CARD} p-6 flex items-center gap-3" aria-busy="true">
-        <span class="inline-block w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
+        <span class="inline-block w-4 h-4 border-2 border-[var(--genfy-primary)] border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
         <span class="text-sm ${TEXT_BODY} font-medium">Buscando vídeos em alta...</span>
       </div>
     `;
@@ -1090,10 +1090,10 @@ function renderTrendingBody() {
   }
 
   return `
-    ${result.stale || result.warning ? `<p class="text-xs ${UI.warning} bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg px-3 py-2">${escapeHtml(result.warning || 'Exibindo resultados salvos anteriormente.')}</p>` : ''}
+    ${result.stale || result.warning ? `<p class="text-xs ${UI.warning} bg-[var(--genfy-warning-soft)] border border-[var(--genfy-border)] rounded-lg px-3 py-2">${escapeHtml(result.warning || 'Exibindo resultados salvos anteriormente.')}</p>` : ''}
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="text-xs ${MUTED}">${items.length} vídeo(s) • Score GENFY é uma estimativa heurística, não um dado oficial do YouTube.</p>
-      ${result.fetchedAt ? `<p class="text-[11px] ${MUTED}">${escapeHtml(formatRelativeTime(new Date(result.fetchedAt)))}</p>` : ''}
+      ${result.fetchedAt ? `<p class="text-xs ${MUTED}">${escapeHtml(formatRelativeTime(new Date(result.fetchedAt)))}</p>` : ''}
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">${items.map(trendingCard).join('')}</div>
   `;
@@ -1133,7 +1133,7 @@ export function renderTrending() {
         ` : ''}
         <button type="button" id="btn-trending-search" class="${UI.buttonBase} ${UI.buttonPrimary}">Buscar vídeos</button>
       </div>
-      <p class="text-[11px] ${MUTED} leading-relaxed">
+      <p class="text-xs ${MUTED} leading-relaxed">
         ${isRising
           ? 'Busca vídeos publicados nos últimos 7 dias ordenados por views. Usa o bucket de consultas da API (100 buscas/dia) e atualiza o cache a cada 6 horas.'
           : 'Ranking mostPopular da YouTube API (1 unidade de cota). Desde jul/2025 ele cobre principalmente música, filmes e games; para outros nichos use o modo Em alta.'}
@@ -1171,15 +1171,15 @@ export function renderRecentVideos(videos, perf) {
     return `
       <a href="https://www.youtube.com/watch?v=${encodeURIComponent(v.id)}" target="_blank" rel="noopener noreferrer"
         data-video-row data-search="${escapeHtml(String(v.title || '').toLowerCase())}"
-        class="flex items-center gap-4 p-3 rounded-xl hover:bg-gray-50 dark:hover:bg-gray-700/40 transition-colors border border-transparent hover:${UI.border}">
-        <img src="${escapeHtml(v.thumbnail)}" alt="" class="w-28 h-16 rounded-lg object-cover flex-shrink-0 bg-gray-100 dark:bg-gray-700" />
+        class="flex items-center gap-4 p-3 rounded-xl hover:bg-[var(--genfy-elevated)] transition-colors border border-transparent hover:${UI.border}">
+        <img src="${escapeHtml(v.thumbnail)}" alt="" class="w-28 h-16 rounded-lg object-cover flex-shrink-0 bg-[var(--genfy-elevated)]" />
         <div class="min-w-0 flex-1">
-          <p class="font-semibold text-gray-900 dark:text-white truncate">${escapeHtml(v.title)}</p>
+          <p class="font-semibold text-[var(--genfy-text)] truncate">${escapeHtml(v.title)}</p>
           <p class="text-sm ${MUTED} mt-1">
             ${formatNumber(safeViews(v))} visualizações
             ${v.publishedAt ? ' • ' + formatDate(v.publishedAt) : ''}
             ${age != null ? ` • há ${age} dia(s)` : ''}
-            ${topicsByVideo.has(v.id) ? ` • tema: "<span class="font-medium text-gray-600 dark:text-gray-300">${escapeHtml(topicsByVideo.get(v.id))}</span>"` : ''}
+            ${topicsByVideo.has(v.id) ? ` • tema: "<span class="font-medium text-[var(--genfy-text-body)]">${escapeHtml(topicsByVideo.get(v.id))}</span>"` : ''}
           </p>
         </div>
         <span class="${UI.badgeBase} ${badgeColor} whitespace-nowrap flex-shrink-0">${escapeHtml(label.text)}</span>
@@ -1192,7 +1192,7 @@ export function renderRecentVideos(videos, perf) {
   return `
     <div class="${CARD} p-6">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h4 class="font-semibold text-gray-900 dark:text-white">Vídeos recentes</h4>
+        <h4 class="font-semibold text-[var(--genfy-text)]">Vídeos recentes</h4>
         <div class="flex flex-wrap items-center gap-2">
           <input id="genfy-video-search" type="search" placeholder="Buscar por título..." class="${UI.input}" />
           <select id="genfy-video-sort" class="${UI.input}">
@@ -1218,7 +1218,7 @@ export function renderSettings(c, totalSampleCount, filteredCount) {
     <div class="${CARD} p-6 space-y-5">
       <div>
         <p class="text-xs font-medium ${MUTED} mb-1">ID do canal</p>
-        <p class="text-sm font-mono break-all ${TEXT_BODY} bg-gray-50 dark:bg-gray-900 p-2 rounded-lg border ${UI.divider}">${escapeHtml(c.id)}</p>
+        <p class="text-sm font-mono break-all ${TEXT_BODY} bg-[var(--genfy-elevated)] p-2 rounded-lg border ${UI.divider}">${escapeHtml(c.id)}</p>
       </div>
       <div>
         <p class="text-xs font-medium ${MUTED} mb-1">Amostra de vídeos disponível</p>
@@ -1230,7 +1230,7 @@ export function renderSettings(c, totalSampleCount, filteredCount) {
       </div>
       <div>
         <p class="text-xs font-medium ${MUTED} mb-1">Atalhos de teclado</p>
-        <p class="text-sm ${TEXT_BODY}"><kbd class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 border ${UI.divider} text-xs font-mono">1–4</kbd> trocam o período • <kbd class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 border ${UI.divider} text-xs font-mono">R</kbd> atualiza • <kbd class="px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-700 border ${UI.divider} text-xs font-mono">T</kbd> alterna o tema</p>
+        <p class="text-sm ${TEXT_BODY}"><kbd class="px-1.5 py-0.5 rounded bg-[var(--genfy-elevated)] border ${UI.divider} text-xs font-mono">1–4</kbd> trocam o período • <kbd class="px-1.5 py-0.5 rounded bg-[var(--genfy-elevated)] border ${UI.divider} text-xs font-mono">R</kbd> atualiza • <kbd class="px-1.5 py-0.5 rounded bg-[var(--genfy-elevated)] border ${UI.divider} text-xs font-mono">T</kbd> alterna o tema</p>
       </div>
       <div class="flex flex-wrap gap-3">
         <button type="button" id="btn-export-videos" class="${UI.buttonBase} ${UI.buttonGhost} text-xs">Exportar vídeos (CSV)</button>
@@ -1238,8 +1238,8 @@ export function renderSettings(c, totalSampleCount, filteredCount) {
       </div>
 
       <div class="${CARD} p-4 space-y-3">
-        <h4 class="text-sm font-semibold text-gray-900 dark:text-white">GEMINI — ANÁLISE INDIVIDUAL DE VÍDEOS</h4>
-        <p class="text-[11px] ${MUTED}">Cole sua chave da API Gemini (Google AI Studio). Ela fica salva apenas neste navegador. A análise é feita sob demanda, pelo botão "Analisar com Gemini" em cada vídeo da seção Conteúdo.</p>
+        <h4 class="text-sm font-semibold text-[var(--genfy-text)]">GEMINI — ANÁLISE INDIVIDUAL DE VÍDEOS</h4>
+        <p class="text-xs ${MUTED}">Cole sua chave da API Gemini (Google AI Studio). Ela fica salva apenas neste navegador. A análise é feita sob demanda, pelo botão "Analisar com Gemini" em cada vídeo da seção Conteúdo.</p>
         <div class="flex flex-wrap items-center gap-2">
           <input id="genfy-gemini-key" type="password" placeholder="Cole sua chave da API Gemini" class="${UI.input} flex-1 min-w-[220px]" autocomplete="off" />
           <button type="button" id="btn-save-gemini-key" class="${UI.buttonBase} ${UI.buttonPrimary} text-xs">Salvar chave</button>
@@ -1252,12 +1252,12 @@ export function renderSettings(c, totalSampleCount, filteredCount) {
           <button type="button" id="btn-detect-gemini-models" class="${UI.buttonBase} ${UI.buttonGhost} text-xs">Detectar modelos</button>
           <button type="button" id="btn-test-gemini" class="${UI.buttonBase} ${UI.buttonGhost} text-xs">Testar conexão</button>
         </div>
-        <p id="genfy-gemini-status" class="text-[11px] ${MUTED}">${gemini.apiKey ? `Chave salva neste navegador. Modelo: ${escapeHtml(selectedModel)}.` : 'Nenhuma chave salva. Gere uma gratuitamente no Google AI Studio.'}</p>
+        <p id="genfy-gemini-status" class="text-xs ${MUTED}">${gemini.apiKey ? `Chave salva neste navegador. Modelo: ${escapeHtml(selectedModel)}.` : 'Nenhuma chave salva. Gere uma gratuitamente no Google AI Studio.'}</p>
       </div>
 
       <div id="genfy-mock-backend-host">${renderMockBackendPanel(state.entitlement)}</div>
 
-      <button type="button" id="btn-settings-signout" class="${UI.buttonBase} ${UI.buttonGhost} text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-900/20">Sair da conta conectada</button>
+      <button type="button" id="btn-settings-signout" class="${UI.buttonBase} ${UI.buttonGhost} text-[var(--genfy-danger)] border-[var(--genfy-border)] hover:bg-[var(--genfy-danger-soft)]">Sair da conta conectada</button>
     </div>
   `);
 }
